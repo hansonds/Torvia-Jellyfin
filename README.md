@@ -13,6 +13,18 @@ and streams them <b>directly from TorBox to your Jellyfin apps</b>, with no load
 
 ---
 
+## 🎬 Video tutorial
+
+<p align="center">
+  <a href="https://youtu.be/O8Gb0RAutgQ" title="Watch the Torvia tutorial on YouTube">
+    <img src="https://img.youtube.com/vi/O8Gb0RAutgQ/hqdefault.jpg" alt="Torvia video tutorial: install, set up and use Torvia" width="720">
+  </a>
+  <br>
+  <a href="https://youtu.be/O8Gb0RAutgQ"><b>▶ Watch the tutorial on YouTube</b></a> — install Torvia, set it up and use it, step by step.
+</p>
+
+---
+
 ## ✨ Why Torvia
 
 Normally, to watch your TorBox downloads in Jellyfin, the server has to **download the video and
