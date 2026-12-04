@@ -139,6 +139,20 @@ public class AddStore
         }
     }
 
+    /// <summary>
+    /// This user's earlier entry for the same release (and, for a season pack, the same episode or
+    /// season), so adding it again doesn't make a second entry. Null when there is none.
+    /// </summary>
+    public AddRecord? FindSame(string userId, string hash, int? season, int? episode)
+    {
+        lock (_lock)
+        {
+            return Load().FirstOrDefault(x => x.UserId == userId
+                && x.Hash.Equals(hash, StringComparison.OrdinalIgnoreCase)
+                && x.Season == season && x.Episode == episode);
+        }
+    }
+
     /// <summary>How many records (other than this one) point at the same TorBox item.</summary>
     public int OthersUsing(AddRecord r)
     {
@@ -160,6 +174,19 @@ public class AddStore
             if (File.Exists(FilePath))
             {
                 _items = JsonSerializer.Deserialize<List<AddRecord>>(File.ReadAllText(FilePath)) ?? new();
+
+                // Older versions could save the same add twice (a double tap or a retry): keep the first.
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var before = _items.Count;
+                _items = _items.OrderBy(r => r.When)
+                    .Where(r => string.IsNullOrEmpty(r.Hash) || seen.Add($"{r.UserId}|{r.Hash}|{r.Season}|{r.Episode}"))
+                    .ToList();
+                if (_items.Count != before)
+                {
+                    _log.LogInformation("Torvia Search: removed {Count} duplicate entries from the adds list", before - _items.Count);
+                    Save(_items);
+                }
+
                 return _items;
             }
         }
