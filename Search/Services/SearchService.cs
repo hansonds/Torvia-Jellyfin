@@ -311,6 +311,20 @@ public class SearchService
         return result;
     }
 
+    /// <summary>The answer for adding something this user already added: their earlier entry.</summary>
+    private AddResult Same(AddRecord same, Guid userId, bool isAdmin) => new()
+    {
+        Ok = true,
+        AlreadyInTorBox = true,
+        TorrentId = same.TorrentId,
+        RecordId = same.Id,
+        Tag = same.Tag,
+        Name = same.Name,
+        Downloading = DownloadPercent(same.TorrentId) is not null,
+        RemainingToday = Remaining(userId, isAdmin),
+        Message = $"You already added “{same.Name}” (tag “{same.Tag}”). It's in your list.",
+    };
+
     private async Task<AddResult> AddCoreAsync(Guid userId, string userName, bool isAdmin, AddRequest req, CancellationToken ct)
     {
         var cfg = Plugin.Instance!.Configuration;
@@ -333,6 +347,14 @@ public class SearchService
             if (Remaining(userId, isAdmin) == 0)
             {
                 return new AddResult { Message = $"You've reached today's limit of {cfg.DailyLimitPerUser} adds. Try again tomorrow.", RemainingToday = 0 };
+            }
+
+            // Added this same release before (a double tap, or the app retrying a slow add)? Don't make
+            // a second entry; answer with the first one.
+            if (_store.FindSame(userId.ToString("N"), hash, p.Season, p.Episode) is { } same)
+            {
+                _log.LogInformation("Torvia Search: {User} added {Name} again, kept the earlier entry", userName, same.Name);
+                return Same(same, userId, isAdmin);
             }
 
             var result = new AddResult { Tag = tag };
@@ -497,6 +519,12 @@ public class SearchService
             if (Remaining(userId, isAdmin) == 0)
             {
                 return new AddResult { Message = $"You've reached today's limit of {cfg.DailyLimitPerUser} adds. Try again tomorrow.", RemainingToday = 0 };
+            }
+
+            if (_store.FindSame(userId.ToString("N"), hash, null, null) is { } same)
+            {
+                _log.LogInformation("Torvia Search: {User} added their link {Name} again, kept the earlier entry", userName, same.Name);
+                return Same(same, userId, isAdmin);
             }
 
             // A movie is named after its title, so Torvia files it under the right film. A show
