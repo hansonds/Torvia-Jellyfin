@@ -26,6 +26,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<TorviaSearch.Services.TorBoxApi>();
         serviceCollection.AddSingleton<TorviaSearch.Services.AddStore>();
         serviceCollection.AddSingleton<TorviaSearch.Services.SearchService>();
+        serviceCollection.AddHostedService<TorviaSearch.Services.DownloadResumer>();
 
         serviceCollection.AddSingleton<TitleGuard>();
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<TitleGuard>());

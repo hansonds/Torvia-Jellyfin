@@ -137,7 +137,8 @@ even on a small server.
   - **My adds** (each user's own list, removable) / **All adds** for admins.
 - 🔗 **Add your own link** — paste a magnet link or choose a .torrent file, pick which movie or
   show it is (TMDB search) and a tag. If TorBox has it cached it is ready at once; if not, TorBox
-  downloads it and it appears in Jellyfin by itself when the download is finished. The list of
+  downloads it and it appears in Jellyfin by itself when the download is finished (Torvia checks
+  every minute and syncs the moment it's done, also after a server restart). The list of
   adds shows the download progress. Can be turned off for non-admin users.
 - 👥 **You decide who can use it** — every user, or only the users you tick; admins always can.
   **Daily limit** per user (admins unlimited).
