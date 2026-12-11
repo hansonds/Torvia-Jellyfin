@@ -79,6 +79,11 @@ even on a small server.
   (`PSArips.com | Heart.of.the.Beast…`, `www.1TamilMV.style`) that Jellyfin may show instead of the
   movie's name. Torvia puts the clean title back and locks it, so it can't be overwritten again.
 - ✏️ **Name fixes** — correct any title by hand: `text in the TorBox name = Title (Year)`.
+- 🎯 **Exact match for titles added with Search & Add** — Torvia already knows the TMDB id of
+  what your users pick, so the new folder is named like `Scene (2026) [tmdbid-123456]` and
+  Jellyfin takes that exact title instead of guessing from the name (no more wrong poster for two
+  films with the same name and year). Folders that already exist keep their name, so watch
+  progress isn't lost.
 - 🕰️ **"Recently added" stays honest** — when Torvia renames or moves a title's file (a corrected
   name, a second version, another tag), the title keeps its original date, so it doesn't jump to
   the top of *Recently added* again.
