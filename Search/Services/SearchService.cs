@@ -631,6 +631,35 @@ public class SearchService
     /// Checks a download once a minute (for up to three days) and syncs Torvia as soon as TorBox
     /// has finished it. After a server restart the normal scheduled sync picks it up instead.
     /// </summary>
+    /// <summary>
+    /// After a server restart: watch again the user's own links that TorBox was still
+    /// downloading (added in the last 7 days), so they still sync the moment they finish.
+    /// </summary>
+    public async Task ResumeWatchingAsync(CancellationToken ct)
+    {
+        var since = DateTime.UtcNow.AddDays(-7);
+        var ids = _store.All()
+            .Where(r => r.When >= since && r.TorrentId > 0 && (r.Label == "Magnet link" || r.Label == "Torrent file"))
+            .Select(r => r.TorrentId)
+            .Distinct()
+            .ToList();
+        var resumed = 0;
+        foreach (var id in ids)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (await _torbox.ProgressAsync(id, ct).ConfigureAwait(false) is { Gone: false, Finished: false } s)
+            {
+                WatchDownload(id, s.Percent);
+                resumed++;
+            }
+        }
+
+        if (resumed > 0)
+        {
+            _log.LogInformation("Torvia Search: watching {Count} TorBox download(s) again after the restart", resumed);
+        }
+    }
+
     private void WatchDownload(long id, int percent)
     {
         if (!_downloading.TryAdd(id, percent))
@@ -642,7 +671,7 @@ public class SearchService
         {
             try
             {
-                for (var i = 0; i < 3 * 24 * 60; i++)
+                for (var i = 0; i < 7 * 24 * 60; i++)
                 {
                     await Task.Delay(TimeSpan.FromMinutes(1)).ConfigureAwait(false);
                     var s = await _torbox.ProgressAsync(id, CancellationToken.None).ConfigureAwait(false);
@@ -659,6 +688,12 @@ public class SearchService
                     if (now.Finished)
                     {
                         _log.LogInformation("Torvia Search: TorBox finished downloading torrent {Id}, syncing", id);
+                        _downloading.TryRemove(id, out _);
+                        StartTorviaSync();
+
+                        // TorBox sometimes lists the files of a just-finished download a little
+                        // later: sync once more after 3 minutes, so it surely reaches Jellyfin.
+                        await Task.Delay(TimeSpan.FromMinutes(3)).ConfigureAwait(false);
                         StartTorviaSync();
                         return;
                     }
