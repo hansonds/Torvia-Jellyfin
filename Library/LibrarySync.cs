@@ -253,7 +253,7 @@ public sealed class LibrarySync
         }
 
         int? IdOf(TorBoxFile f, Dictionary<long, int> ids) =>
-            f.Source == SourceType.Torrent && ids.TryGetValue(f.ItemId, out var id) ? id : null;
+            f.Source == PhoenicxTorBox.TorBox.SourceType.Torrent && ids.TryGetValue(f.ItemId, out var id) ? id : null;
 
         var tagCounts = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var movieKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -266,24 +266,24 @@ public sealed class LibrarySync
                      .GroupBy(m => (m.Bucket, Key: NameParser.Normalize(m.P.Title) + "|" + m.P.Year)))
         {
             // Inside one download, several files with the same title are parts/extras: keep the largest.
-            var all = group
+            var everyFile = group
                 .GroupBy(m => (m.F.Source, m.F.ItemId))
                 .Select(g => g.OrderByDescending(x => x.F.Size).First())
                 .OrderByDescending(x => x.F.Size)
                 .Select(x => (x.P, x.F))
                 .ToList();
-            var first = all[0].P;
+            var first = everyFile[0].P;
             var baseName = Safe(first.Year is { } y ? $"{first.Title} ({y})" : first.Title);
             var bucket = group.Key.Bucket;
             var parent = bucket.Length == 0 ? plugin.MoviesPath : Path.Combine(plugin.TagsPath, bucket);
 
             // Two different films with the same title and year (known by their TMDB ids) get a
             // folder each; files without a known id go with the first one.
-            var ids = all.Select(x => IdOf(x.F, movieIds)).Where(i => i is not null).Select(i => i!.Value).Distinct().ToList();
+            var ids = everyFile.Select(x => IdOf(x.F, movieIds)).Where(i => i is not null).Select(i => i!.Value).Distinct().ToList();
             var split = ids.Count > 1;
             var parts = split
-                ? all.GroupBy(x => IdOf(x.F, movieIds) ?? ids[0]).Select(g => (Id: (int?)g.Key, Picks: g.ToList())).ToList()
-                : new List<(int? Id, List<(ParsedName P, TorBoxFile F)> Picks)> { (ids.Count == 1 ? ids[0] : null, all) };
+                ? everyFile.GroupBy(x => IdOf(x.F, movieIds) ?? ids[0]).Select(g => (Id: (int?)g.Key, Picks: g.ToList())).ToList()
+                : new List<(int? Id, List<(ParsedName P, TorBoxFile F)> Picks)> { (ids.Count == 1 ? ids[0] : null, everyFile) };
             foreach (var (tmdbId, picks) in parts)
             {
                 var folder = FolderName(parent, baseName, tmdbId, allowPlain: !split);
