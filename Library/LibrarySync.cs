@@ -85,6 +85,7 @@ public sealed class LibrarySync
     private readonly IServerApplicationHost _host;
     private readonly ILibraryManager _libraryManager;
     private readonly ILogger<LibrarySync> _log;
+    private readonly TorviaSearch.Services.AddStore _adds;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SyncStatus? _status;
 
@@ -95,8 +96,10 @@ public sealed class LibrarySync
         TorBoxClient torbox,
         IServerApplicationHost host,
         ILibraryManager libraryManager,
+        TorviaSearch.Services.AddStore adds,
         ILogger<LibrarySync> log)
     {
+        _adds = adds;
         _libraryManager = libraryManager;
         _host = host;
         _torbox = torbox;
@@ -240,6 +243,18 @@ public sealed class LibrarySync
                 ? f.Tags.Select(Safe).Where(t => t.Length > 0).Select(t => tagNames[t]).Distinct(StringComparer.Ordinal).DefaultIfEmpty(string.Empty).ToArray()
                 : [string.Empty];
 
+        // TMDB ids known from Search & Add (torrent id → id), so Jellyfin doesn't have to guess
+        // the title: new folders get "[tmdbid-…]" in their name.
+        var movieIds = new Dictionary<long, int>();
+        var showIds = new Dictionary<long, int>();
+        foreach (var r in _adds.All().Where(r => r.TmdbId > 0 && r.TorrentId > 0))
+        {
+            (r.Type == "tv" ? showIds : movieIds).TryAdd(r.TorrentId, r.TmdbId);
+        }
+
+        int? IdOf(TorBoxFile f, Dictionary<long, int> ids) =>
+            f.Source == SourceType.Torrent && ids.TryGetValue(f.ItemId, out var id) ? id : null;
+
         var tagCounts = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var movieKeys = new HashSet<string>(StringComparer.Ordinal);
         var showKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -251,21 +266,34 @@ public sealed class LibrarySync
                      .GroupBy(m => (m.Bucket, Key: NameParser.Normalize(m.P.Title) + "|" + m.P.Year)))
         {
             // Inside one download, several files with the same title are parts/extras: keep the largest.
-            var picks = group
+            var all = group
                 .GroupBy(m => (m.F.Source, m.F.ItemId))
                 .Select(g => g.OrderByDescending(x => x.F.Size).First())
                 .OrderByDescending(x => x.F.Size)
                 .Select(x => (x.P, x.F))
                 .ToList();
-            var first = picks[0].P;
+            var first = all[0].P;
             var baseName = Safe(first.Year is { } y ? $"{first.Title} ({y})" : first.Title);
             var bucket = group.Key.Bucket;
-            var dir = Path.Combine(bucket.Length == 0 ? plugin.MoviesPath : Path.Combine(plugin.TagsPath, bucket), baseName);
-            foreach (var (name, pick) in VersionNames(baseName, picks))
+            var parent = bucket.Length == 0 ? plugin.MoviesPath : Path.Combine(plugin.TagsPath, bucket);
+
+            // Two different films with the same title and year (known by their TMDB ids) get a
+            // folder each; files without a known id go with the first one.
+            var ids = all.Select(x => IdOf(x.F, movieIds)).Where(i => i is not null).Select(i => i!.Value).Distinct().ToList();
+            var split = ids.Count > 1;
+            var parts = split
+                ? all.GroupBy(x => IdOf(x.F, movieIds) ?? ids[0]).Select(g => (Id: (int?)g.Key, Picks: g.ToList())).ToList()
+                : new List<(int? Id, List<(ParsedName P, TorBoxFile F)> Picks)> { (ids.Count == 1 ? ids[0] : null, all) };
+            foreach (var (tmdbId, picks) in parts)
             {
-                var strm = Path.Combine(dir, name + ".strm");
-                desired[strm] = PlayLinks.Build(url, pick.F.Source, pick.F.ItemId, pick.F.FileId);
-                AddSubtitles(strm, pick.F);
+                var folder = FolderName(parent, baseName, tmdbId, allowPlain: !split);
+                var dir = Path.Combine(parent, folder);
+                foreach (var (name, pick) in VersionNames(folder, picks))
+                {
+                    var strm = Path.Combine(dir, name + ".strm");
+                    desired[strm] = PlayLinks.Build(url, pick.F.Source, pick.F.ItemId, pick.F.FileId);
+                    AddSubtitles(strm, pick.F);
+                }
             }
 
             movieKeys.Add(group.Key.Key);
@@ -285,7 +313,10 @@ public sealed class LibrarySync
             var year = withYear.F is not null ? withYear.P.Year : null;
             var showName = Safe(year is { } y ? $"{title} ({y})" : title);
             var bucket = show.Key.Bucket;
-            var showDir = Path.Combine(bucket.Length == 0 ? plugin.ShowsPath : Path.Combine(plugin.TagsPath, bucket), showName);
+            var showParent = bucket.Length == 0 ? plugin.ShowsPath : Path.Combine(plugin.TagsPath, bucket);
+            var showId = show.Select(e => IdOf(e.F, showIds)).Where(i => i is not null)
+                .GroupBy(i => i!.Value).OrderByDescending(g => g.Count()).Select(g => (int?)g.Key).FirstOrDefault();
+            var showDir = Path.Combine(showParent, FolderName(showParent, showName, showId, allowPlain: true));
             foreach (var ep in show.GroupBy(e => (e.P.Season!.Value, e.P.Episode!.Value)))
             {
                 var (s, e) = ep.Key;
@@ -678,6 +709,54 @@ public sealed class LibrarySync
         }
 
         return list;
+    }
+
+    /// <summary>
+    /// The folder name for a title. A folder that already exists keeps its name (renaming it would
+    /// make Jellyfin treat the title as new and lose watch progress). A new folder gets the TMDB id
+    /// when it is known, e.g. "Scene (2026) [tmdbid-123456]", so Jellyfin picks the right title.
+    /// </summary>
+    private static string FolderName(string parent, string baseName, int? tmdbId, bool allowPlain)
+    {
+        if (tmdbId is { } id)
+        {
+            var withId = $"{baseName} [tmdbid-{id}]";
+            if (Directory.Exists(Path.Combine(parent, withId)))
+            {
+                return withId;
+            }
+
+            if (allowPlain && Directory.Exists(Path.Combine(parent, baseName)))
+            {
+                return baseName;
+            }
+
+            return withId;
+        }
+
+        if (Directory.Exists(Path.Combine(parent, baseName)))
+        {
+            return baseName;
+        }
+
+        // Made earlier with an id that is no longer known (the add was removed from the list): keep it.
+        try
+        {
+            if (Directory.Exists(parent))
+            {
+                var earlier = Directory.EnumerateDirectories(parent, baseName + " [tmdbid-*]").Select(Path.GetFileName).FirstOrDefault();
+                if (!string.IsNullOrEmpty(earlier))
+                {
+                    return earlier;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // Fall back to the plain name.
+        }
+
+        return baseName;
     }
 
     private static string Safe(string name)
