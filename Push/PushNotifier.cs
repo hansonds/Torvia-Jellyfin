@@ -29,6 +29,9 @@ public sealed class PushNotifier : IHostedService, IDisposable
     private static readonly TimeSpan MaxWait = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan MaxAge = TimeSpan.FromDays(2);
 
+    /// <summary>Gets or sets a time until which library changes send nothing (while Torvia moves its library).</summary>
+    public static DateTime PausedUntilUtc { get; set; } = DateTime.MinValue;
+
     private readonly ILibraryManager _library;
     private readonly IUserManager _users;
     private readonly IDeviceManager _devices;
@@ -182,7 +185,7 @@ public sealed class PushNotifier : IHostedService, IDisposable
     {
         try
         {
-            if (Firebase() is null || !IsNew(e.Item))
+            if (DateTime.UtcNow < PausedUntilUtc || Firebase() is null || !IsNew(e.Item))
             {
                 return;
             }
@@ -220,7 +223,7 @@ public sealed class PushNotifier : IHostedService, IDisposable
         try
         {
             var item = e.Item;
-            if (Plugin.Instance?.Configuration.PushRemovals != true || Firebase() is null || item is null
+            if (DateTime.UtcNow < PausedUntilUtc || Plugin.Instance?.Configuration.PushRemovals != true || Firebase() is null || item is null
                 || item.IsVirtualItem || item.ExtraType is not null || !item.OwnerId.Equals(Guid.Empty)
                 || item is not (Movie or Series))
             {

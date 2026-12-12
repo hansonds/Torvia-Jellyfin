@@ -21,6 +21,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<LibrarySync>();
         serviceCollection.AddSingleton<DirectPlayFilter>();
         serviceCollection.AddHostedService<SyncScheduleUpdater>();
+        serviceCollection.AddHostedService<LibraryMover>();
         // Torvia Search (search any movie or show and add it to TorBox)
         serviceCollection.AddSingleton<TorviaSearch.Services.TmdbClient>();
         serviceCollection.AddSingleton<TorviaSearch.Services.TorrentioClient>();

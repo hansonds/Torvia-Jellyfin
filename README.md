@@ -98,6 +98,10 @@ even on a small server.
   Movies added by **magnet link or .torrent file** are read with Jellyfin's own ffprobe (only the
   first few MB, once per file), so their labels come from the video itself, not the name — even a
   single file is named this way, e.g. `Scene (2026) - 1080p 10bit HEVC Mal`.
+  Since 1.24 the library lives in `/config/torvia`, not inside Jellyfin's data folder
+  (`/config/data/phoenicx-torbox`): Jellyfin 12 drops the extra versions of movies kept inside its
+  data folder. Servers on the old folder are moved automatically a minute after Jellyfin starts,
+  and their Jellyfin libraries are pointed at the new place (then rescanned once).
 - 💬 **Subtitles** — subtitles inside the video work as usual; separate subtitle files from the
   download (`.srt`, `.ass`, `.ssa`, `.vtt`, `.sub`, `.smi`) are added next to the movie with their
   language (`.en`, `.ta`, `.hi`, …, forced and SDH too) so they appear in every app.
@@ -210,8 +214,8 @@ Reopen the Torvia page — it shows the folders to add. In
 
 | Library type | Folder |
 |---|---|
-| **Movies** | the *Movies* folder (e.g. `/config/data/phoenicx-torbox/Movies`) |
-| **Shows** | the *Shows* folder (e.g. `/config/data/phoenicx-torbox/Shows`) |
+| **Movies** | the *Movies* folder (e.g. `/config/torvia/Movies`) |
+| **Shows** | the *Shows* folder (e.g. `/config/torvia/Shows`) |
 | Movies **or** Shows | each **tag folder** listed (e.g. `…/Tags/cinema`) — match the type to what you tagged |
 
 That's it. Jellyfin scans the libraries and your TorBox movies appear with posters.
@@ -245,7 +249,7 @@ a restart. To update now: **Catalog → Torvia → pick the newest version → I
 | **TorBox API key** | The only required setting. | — |
 | Public server address | Optional. Leave empty: each app gets the address it connected with. Only fill it in if TorBox videos don't start behind your reverse proxy. | empty (automatic) |
 | Your time zone | For the Search daily limit and the monthly bandwidth counter (e.g. `Asia/Kolkata`). | the server's clock |
-| Library folder | Where the library files go. | Jellyfin's data folder |
+| Library folder | Where the library files go. | `torvia` next to Jellyfin's data folder (`/config/torvia` in Docker) |
 | Sync interval | How often TorBox is checked. | every 3 hours |
 | Copy refresh link | A private link that starts a sync when opened in any browser, without signing in. Handy as a phone bookmark. | - |
 | Play straight from TorBox | Apps stream from TorBox directly. | on |
