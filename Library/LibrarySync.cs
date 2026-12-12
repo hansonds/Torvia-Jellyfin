@@ -392,9 +392,9 @@ public sealed class LibrarySync
 
         // Movies added with Search & Add from 2.0.0.2 on are also named with their details from the
         // first add, even a single file (taken from the release name). Earlier adds keep their names.
-        var since = cfg.LabelAddsSinceUtc ?? DateTime.MaxValue;
+        var labelSince = cfg.LabelAddsSinceUtc ?? DateTime.MaxValue;
         var newSearchAdds = _adds.All()
-            .Where(r => r.TorrentId > 0 && r.Type != "tv" && !r.AlreadyInTorBox && (r.When.Kind == DateTimeKind.Local ? r.When.ToUniversalTime() : r.When) >= since)
+            .Where(r => r.TorrentId > 0 && r.Type != "tv" && !r.AlreadyInTorBox && (r.When.Kind == DateTimeKind.Local ? r.When.ToUniversalTime() : r.When) >= labelSince)
             .Select(r => r.TorrentId)
             .ToHashSet();
         bool AlwaysLabel(TorBoxFile f) => IsOwn(f) || (f.Source == PhoenicxTorBox.TorBox.SourceType.Torrent && newSearchAdds.Contains(f.ItemId));
