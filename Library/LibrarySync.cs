@@ -3,6 +3,7 @@ using System.Text.Json;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Configuration;
 using Microsoft.Extensions.Logging;
 using PhoenicxTorBox.TorBox;
 
@@ -137,6 +138,117 @@ public sealed class LibrarySync
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Moves the library from inside Jellyfin's data folder (/config/data/phoenicx-torbox) to
+    /// /config/torvia and points the Jellyfin libraries at the new place. Jellyfin 12 stores paths
+    /// inside its data folder in a short form and then fails to link the versions of a movie kept
+    /// there, so the extra versions disappear. Runs once, only for the default folder.
+    /// </summary>
+    public async Task<bool> MoveOutOfDataFolderAsync(CancellationToken ct)
+    {
+        var plugin = Plugin.Instance;
+        if (plugin is null || !string.IsNullOrWhiteSpace(plugin.Configuration.LibraryPath))
+        {
+            return false;
+        }
+
+        var from = plugin.OldDefaultRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var to = plugin.NewDefaultRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (!Directory.Exists(from)
+            || to.StartsWith(plugin.DataPath, StringComparison.OrdinalIgnoreCase)
+            || (Directory.Exists(to) && Directory.EnumerateFileSystemEntries(to).Any()))
+        {
+            return false;
+        }
+
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            _log.LogInformation("Torvia: moving the library from {From} to {To}", from, to);
+            PhoenicxTorBox.Push.PushNotifier.PausedUntilUtc = DateTime.UtcNow.AddMinutes(30);
+            if (Directory.Exists(to))
+            {
+                Directory.Delete(to);
+            }
+
+            try
+            {
+                Directory.Move(from, to);
+            }
+            catch (IOException)
+            {
+                // Another disk: copy, then remove the old folder.
+                CopyTree(from, to);
+                Directory.Delete(from, true);
+            }
+
+            _status = null;
+
+            // Point every Jellyfin library folder that was inside the old place at the new one.
+            static bool Inside(string path, string root) =>
+                path.Equals(root, StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith(root + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+            var changed = 0;
+            foreach (var folder in _libraryManager.GetVirtualFolders())
+            {
+                foreach (var loc in folder.Locations ?? Array.Empty<string>())
+                {
+                    var old = loc.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    if (!Inside(old, from))
+                    {
+                        continue;
+                    }
+
+                    var moved = to + old[from.Length..];
+                    try
+                    {
+                        Directory.CreateDirectory(moved);
+                        _libraryManager.AddMediaPath(folder.Name, new MediaPathInfo(moved));
+                        _libraryManager.RemoveMediaPath(folder.Name, loc);
+                        changed++;
+                        _log.LogInformation("Torvia: library {Name} now uses {Path}", folder.Name, moved);
+                    }
+                    catch (Exception ex)
+                    {
+                        _log.LogError(ex, "Torvia: could not change library {Name} from {Old} to {New}; change it by hand", folder.Name, loc, moved);
+                    }
+                }
+            }
+
+            if (changed > 0)
+            {
+                _libraryManager.QueueLibraryScan();
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogError(ex, "Torvia: moving the library failed; it stays at {From}", from);
+            return false;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static void CopyTree(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var dir in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, dir)));
+        }
+
+        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            File.Copy(file, Path.Combine(to, Path.GetRelativePath(from, file)), true);
         }
     }
 

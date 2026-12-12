@@ -25,6 +25,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     {
         Instance = this;
         DataPath = applicationPaths.DataPath;
+        ProgramDataPath = applicationPaths.ProgramDataPath;
 
         if (string.IsNullOrWhiteSpace(Configuration.SigningSecret))
         {
@@ -66,9 +67,21 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     /// <summary>Gets the folder the .strm files go to.</summary>
     public string LibraryRoot =>
-        string.IsNullOrWhiteSpace(Configuration.LibraryPath)
-            ? Path.Combine(DataPath, "phoenicx-torbox")
-            : Configuration.LibraryPath.Trim();
+        !string.IsNullOrWhiteSpace(Configuration.LibraryPath)
+            ? Configuration.LibraryPath.Trim()
+            : Directory.Exists(OldDefaultRoot) ? OldDefaultRoot : NewDefaultRoot;
+
+    /// <summary>
+    /// Gets the folder used before 1.24: inside Jellyfin's data folder. Jellyfin 12 drops the extra
+    /// versions of movies kept there, so it is moved to <see cref="NewDefaultRoot"/>.
+    /// </summary>
+    public string OldDefaultRoot => Path.Combine(DataPath, "phoenicx-torbox");
+
+    /// <summary>Gets the default library folder: "torvia" next to Jellyfin's data folder (e.g. /config/torvia).</summary>
+    public string NewDefaultRoot => Path.Combine(ProgramDataPath, "torvia");
+
+    /// <summary>Gets Jellyfin's program data folder (/config in Docker).</summary>
+    public string ProgramDataPath { get; }
 
     /// <summary>Gets the movies folder to add as a Movies library.</summary>
     public string MoviesPath => Path.Combine(LibraryRoot, "Movies");
