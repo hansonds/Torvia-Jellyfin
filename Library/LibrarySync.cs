@@ -673,13 +673,22 @@ public sealed class LibrarySync
             yield break;
         }
 
-        // Jellyfin shows "Name - label" files in one folder as versions of the same title.
+        // Jellyfin shows "Name - label" files in one folder as versions of the same title, with the
+        // label in its version picker. The label says what differs: "2160p DV HDR10 HEVC WEB-DL",
+        // "1080p 10bit HEVC Mal", "1080p H.264 BluRay"; the size is added when two would look the same.
+        var labels = picks.Select(p => VersionLabel(p.F)).ToList();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var n = 1;
-        foreach (var pick in picks)
+        for (var i = 0; i < picks.Count; i++)
         {
-            var label = NameParser.ResolutionOf(pick.F.FileName) ?? NameParser.ResolutionOf(pick.F.ItemName) ?? "Version";
+            var pick = picks[i];
+            var label = labels[i];
+            if (labels.Count(l => string.Equals(l, label, StringComparison.OrdinalIgnoreCase)) > 1 && pick.F.Size > 0)
+            {
+                label = label + " " + (pick.F.Size / 1073741824.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "GB";
+            }
+
             var unique = label;
+            var n = 1;
             while (!used.Add(unique))
             {
                 unique = $"{label} {++n}";
@@ -687,6 +696,54 @@ public sealed class LibrarySync
 
             yield return ($"{baseName} - {unique}", pick);
         }
+    }
+
+    /// <summary>What sets this file apart: resolution, HDR / 10-bit, codec, source and languages.</summary>
+    private static string VersionLabel(TorBoxFile f)
+    {
+        var r = new TorviaSearch.Services.ReleaseInfo { Name = f.ItemName, FileName = f.FileName };
+        try
+        {
+            TorviaSearch.Services.ReleaseParser.Parse(r, null);
+        }
+        catch (Exception)
+        {
+            // Unreadable name: resolution only.
+        }
+
+        var parts = new List<string>();
+        var res = NameParser.ResolutionOf(f.FileName) ?? NameParser.ResolutionOf(f.ItemName);
+        if (res != null)
+        {
+            parts.Add(res);
+        }
+
+        if (r.Hdr != "SDR")
+        {
+            parts.Add(r.Hdr);
+        }
+        else if (r.BitDepth == 10)
+        {
+            parts.Add("10bit");
+        }
+
+        if (r.Codec.Length > 0)
+        {
+            parts.Add(r.Codec);
+        }
+
+        if (r.Source.Length > 0)
+        {
+            parts.Add(r.IsCam ? "CAM" : r.Source);
+        }
+
+        if (r.Languages.Count is > 0 and <= 3)
+        {
+            parts.Add(string.Join("+", r.Languages));
+        }
+
+        var label = string.Join(" ", parts);
+        return Safe(label.Length > 0 ? label : "Version");
     }
 
     private static List<(string Text, string Title, int? Year)> ParseFixes(string? text)
