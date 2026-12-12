@@ -91,7 +91,10 @@ even on a small server.
   keep it as a bookmark on your phone.
 - 📅 **TorBox plan at a glance** — the settings page shows your TorBox plan and when it expires
   (or renews), in yellow during the last 7 days.
-- 🎞️ **Versions** — the same movie in 2160p and 1080p shows as one movie with a version choice.
+- 🎞️ **Versions** — the same movie in several files shows as one movie with a version choice,
+  each named by what makes it different: `2160p DV HDR10 HEVC WEB-DL`, `1080p 10bit HEVC Mal`,
+  `1080p H.264 BluRay` (resolution, HDR / Dolby Vision or 10-bit, codec, source, languages; the
+  size is added when two would look the same). The largest file is the default.
 - 💬 **Subtitles** — subtitles inside the video work as usual; separate subtitle files from the
   download (`.srt`, `.ass`, `.ssa`, `.vtt`, `.sub`, `.smi`) are added next to the movie with their
   language (`.en`, `.ta`, `.hi`, …, forced and SDH too) so they appear in every app.
