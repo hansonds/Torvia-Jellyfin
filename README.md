@@ -95,6 +95,9 @@ even on a small server.
   each named by what makes it different: `2160p DV HDR10 HEVC WEB-DL`, `1080p 10bit HEVC Mal`,
   `1080p H.264 BluRay` (resolution, HDR / Dolby Vision or 10-bit, codec, source, languages; the
   size is added when two would look the same). The largest file is the default.
+  Movies added by **magnet link or .torrent file** are read with Jellyfin's own ffprobe (only the
+  first few MB, once per file), so their labels come from the video itself, not the name — even a
+  single file is named this way, e.g. `Scene (2026) - 1080p 10bit HEVC Mal`.
 - 💬 **Subtitles** — subtitles inside the video work as usual; separate subtitle files from the
   download (`.srt`, `.ass`, `.ssa`, `.vtt`, `.sub`, `.smi`) are added next to the movie with their
   language (`.en`, `.ta`, `.hi`, …, forced and SDH too) so they appear in every app.

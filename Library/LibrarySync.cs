@@ -86,6 +86,7 @@ public sealed class LibrarySync
     private readonly ILibraryManager _libraryManager;
     private readonly ILogger<LibrarySync> _log;
     private readonly TorviaSearch.Services.AddStore _adds;
+    private readonly MediaProbe _probe;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SyncStatus? _status;
 
@@ -97,9 +98,11 @@ public sealed class LibrarySync
         IServerApplicationHost host,
         ILibraryManager libraryManager,
         TorviaSearch.Services.AddStore adds,
+        MediaProbe probe,
         ILogger<LibrarySync> log)
     {
         _adds = adds;
+        _probe = probe;
         _libraryManager = libraryManager;
         _host = host;
         _torbox = torbox;
@@ -255,6 +258,31 @@ public sealed class LibrarySync
         int? IdOf(TorBoxFile f, Dictionary<long, int> ids) =>
             f.Source == PhoenicxTorBox.TorBox.SourceType.Torrent && ids.TryGetValue(f.ItemId, out var id) ? id : null;
 
+        // Movies added by magnet link or .torrent file: their names often say little, so the files
+        // themselves are read with ffprobe (once each) and every one of them is named with what it
+        // is, even a single file ("Name (Year) - 1080p 10bit HEVC Mal"). A second copy added later
+        // then sits next to it without renaming anything.
+        var ownTorrents = _adds.All()
+            .Where(r => r.TorrentId > 0 && (r.Label == "Magnet link" || r.Label == "Torrent file"))
+            .Select(r => r.TorrentId)
+            .ToHashSet();
+        bool IsOwn(TorBoxFile f) => f.Source == PhoenicxTorBox.TorBox.SourceType.Torrent && ownTorrents.Contains(f.ItemId);
+        var ownMovies = movies
+            .Where(m => IsOwn(m.F))
+            .GroupBy(m => m.F.ItemId)
+            .Select(g => g.OrderByDescending(x => x.F.Size).First().F)
+            .ToList();
+        try
+        {
+            await _probe.ProbeMissingAsync(ownMovies, ownMovies.Select(MediaProbe.KeyOf).ToHashSet(StringComparer.Ordinal), ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning(ex, "Torvia: reading video details failed");
+        }
+
+        string LabelOf(TorBoxFile f) => VersionLabel(f, IsOwn(f) ? _probe.Get(f) : null);
+
         var tagCounts = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var movieKeys = new HashSet<string>(StringComparer.Ordinal);
         var showKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -288,7 +316,7 @@ public sealed class LibrarySync
             {
                 var folder = FolderName(parent, baseName, tmdbId, allowPlain: !split);
                 var dir = Path.Combine(parent, folder);
-                foreach (var (name, pick) in VersionNames(folder, picks))
+                foreach (var (name, pick) in VersionNames(folder, picks, LabelOf, IsOwn))
                 {
                     var strm = Path.Combine(dir, name + ".strm");
                     desired[strm] = PlayLinks.Build(url, pick.F.Source, pick.F.ItemId, pick.F.FileId);
@@ -665,18 +693,22 @@ public sealed class LibrarySync
 
     private static IEnumerable<(string Name, (ParsedName P, TorBoxFile F) Pick)> VersionNames(
         string baseName,
-        List<(ParsedName P, TorBoxFile F)> picks)
+        List<(ParsedName P, TorBoxFile F)> picks,
+        Func<TorBoxFile, string> labelOf,
+        Func<TorBoxFile, bool> alwaysLabel)
     {
         if (picks.Count == 1)
         {
-            yield return (baseName, picks[0]);
+            // A single file is named plainly, except own magnet / .torrent adds whose details are known.
+            var only = alwaysLabel(picks[0].F) ? labelOf(picks[0].F) : "Version";
+            yield return (only == "Version" ? baseName : $"{baseName} - {only}", picks[0]);
             yield break;
         }
 
         // Jellyfin shows "Name - label" files in one folder as versions of the same title, with the
         // label in its version picker. The label says what differs: "2160p DV HDR10 HEVC WEB-DL",
         // "1080p 10bit HEVC Mal", "1080p H.264 BluRay"; the size is added when two would look the same.
-        var labels = picks.Select(p => VersionLabel(p.F)).ToList();
+        var labels = picks.Select(p => labelOf(p.F)).ToList();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < picks.Count; i++)
         {
@@ -698,8 +730,11 @@ public sealed class LibrarySync
         }
     }
 
-    /// <summary>What sets this file apart: resolution, HDR / 10-bit, codec, source and languages.</summary>
-    private static string VersionLabel(TorBoxFile f)
+    /// <summary>
+    /// What sets this file apart: resolution, HDR / bit depth, codec, source and languages. What
+    /// ffprobe read from the file itself (when it was read) wins over what the name says.
+    /// </summary>
+    private static string VersionLabel(TorBoxFile f, ProbeResult? probed)
     {
         var r = new TorviaSearch.Services.ReleaseInfo { Name = f.ItemName, FileName = f.FileName };
         try
@@ -712,13 +747,24 @@ public sealed class LibrarySync
         }
 
         var parts = new List<string>();
-        var res = NameParser.ResolutionOf(f.FileName) ?? NameParser.ResolutionOf(f.ItemName);
+        var res = probed?.Resolution ?? NameParser.ResolutionOf(f.FileName) ?? NameParser.ResolutionOf(f.ItemName);
         if (res != null)
         {
             parts.Add(res);
         }
 
-        if (r.Hdr != "SDR")
+        if (probed != null)
+        {
+            if (probed.Hdr != null)
+            {
+                parts.Add(probed.Hdr);
+            }
+            else if (probed.BitDepth is { } bits and > 0)
+            {
+                parts.Add(bits + "bit");
+            }
+        }
+        else if (r.Hdr != "SDR")
         {
             parts.Add(r.Hdr);
         }
@@ -727,9 +773,10 @@ public sealed class LibrarySync
             parts.Add("10bit");
         }
 
-        if (r.Codec.Length > 0)
+        var codec = probed?.Codec ?? (r.Codec.Length > 0 ? r.Codec : null);
+        if (codec != null)
         {
-            parts.Add(r.Codec);
+            parts.Add(codec);
         }
 
         if (r.Source.Length > 0)
@@ -737,9 +784,14 @@ public sealed class LibrarySync
             parts.Add(r.IsCam ? "CAM" : r.Source);
         }
 
-        if (r.Languages.Count is > 0 and <= 3)
+        var langs = probed is { Languages.Count: > 0 } ? probed.Languages : r.Languages;
+        if (langs.Count is > 0 and <= 3)
         {
-            parts.Add(string.Join("+", r.Languages));
+            parts.Add(string.Join("+", langs));
+        }
+        else if (langs.Count > 3)
+        {
+            parts.Add("Multi");
         }
 
         var label = string.Join(" ", parts);
