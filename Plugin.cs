@@ -46,6 +46,15 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             SaveConfiguration();
         }
 
+        // From 2.0.0.2 every movie added with Search & Add is named with its details from the start.
+        // Only adds from now on: titles already in the library keep their names.
+        if (Configuration.ConfigVersion < 3)
+        {
+            Configuration.LabelAddsSinceUtc ??= DateTime.UtcNow;
+            Configuration.ConfigVersion = 3;
+            SaveConfiguration();
+        }
+
         ImportOldSearchSettings(applicationPaths.PluginConfigurationsPath);
     }
 

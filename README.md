@@ -97,7 +97,9 @@ even on a small server.
   size is added when two would look the same). The largest file is the default.
   Movies added by **magnet link or .torrent file** are read with Jellyfin's own ffprobe (only the
   first few MB, once per file), so their labels come from the video itself, not the name — even a
-  single file is named this way, e.g. `Scene (2026) - 1080p 10bit HEVC Mal`.
+  single file is named this way, e.g. `Scene (2026) - 1080p 10bit HEVC Mal`. Movies added with
+  **Search & Add** are also named with their details from the first add, even as a single file
+  (from the release name), e.g. `Hush (2016) [tmdbid-376570] - 1080p WEB-DL`.
   Since 1.24 the library lives in `/config/torvia`, not inside Jellyfin's data folder
   (`/config/data/phoenicx-torbox`): Jellyfin 12 drops the extra versions of movies kept inside its
   data folder. Servers on the old folder are moved automatically a minute after Jellyfin starts,

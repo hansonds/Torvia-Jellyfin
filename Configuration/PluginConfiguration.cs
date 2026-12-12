@@ -62,6 +62,12 @@ public class PluginConfiguration : BasePluginConfiguration
     public int ConfigVersion { get; set; }
 
     /// <summary>
+    /// Gets or sets when "label every new movie" began. Movies added with Search &amp; Add after this
+    /// get the version details in their file name even as a single file; older ones keep their name.
+    /// </summary>
+    public DateTime? LabelAddsSinceUtc { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether tagged TorBox downloads go into a folder per tag
     /// (Tags/&lt;tag&gt;), so each tag can be its own library. Untagged ones stay in Movies / Shows.
     /// </summary>

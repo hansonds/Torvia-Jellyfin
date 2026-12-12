@@ -389,6 +389,15 @@ public sealed class LibrarySync
             .Select(r => r.TorrentId)
             .ToHashSet();
         bool IsOwn(TorBoxFile f) => f.Source == PhoenicxTorBox.TorBox.SourceType.Torrent && ownTorrents.Contains(f.ItemId);
+
+        // Movies added with Search & Add from 2.0.0.2 on are also named with their details from the
+        // first add, even a single file (taken from the release name). Earlier adds keep their names.
+        var since = cfg.LabelAddsSinceUtc ?? DateTime.MaxValue;
+        var newSearchAdds = _adds.All()
+            .Where(r => r.TorrentId > 0 && r.Type != "tv" && !r.AlreadyInTorBox && (r.When.Kind == DateTimeKind.Local ? r.When.ToUniversalTime() : r.When) >= since)
+            .Select(r => r.TorrentId)
+            .ToHashSet();
+        bool AlwaysLabel(TorBoxFile f) => IsOwn(f) || (f.Source == PhoenicxTorBox.TorBox.SourceType.Torrent && newSearchAdds.Contains(f.ItemId));
         var ownMovies = movies
             .Where(m => IsOwn(m.F))
             .GroupBy(m => m.F.ItemId)
@@ -438,7 +447,7 @@ public sealed class LibrarySync
             {
                 var folder = FolderName(parent, baseName, tmdbId, allowPlain: !split);
                 var dir = Path.Combine(parent, folder);
-                foreach (var (name, pick) in VersionNames(folder, picks, LabelOf, IsOwn))
+                foreach (var (name, pick) in VersionNames(folder, picks, LabelOf, AlwaysLabel))
                 {
                     var strm = Path.Combine(dir, name + ".strm");
                     desired[strm] = PlayLinks.Build(url, pick.F.Source, pick.F.ItemId, pick.F.FileId);
