@@ -185,7 +185,17 @@ public sealed class LibrarySync
                 Directory.Delete(from, true);
             }
 
-            _status = null;
+            // The saved sync result lists the tag folders by their full path: show the new place.
+            _status = LoadStatus();
+            foreach (var tag in _status.Tags)
+            {
+                if (tag.Path.StartsWith(from, StringComparison.OrdinalIgnoreCase))
+                {
+                    tag.Path = to + tag.Path[from.Length..];
+                }
+            }
+
+            SaveStatus(_status);
 
             // Point every Jellyfin library folder that was inside the old place at the new one.
             static bool Inside(string path, string root) =>
