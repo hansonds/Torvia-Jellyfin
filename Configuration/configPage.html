@@ -746,10 +746,10 @@
                     $('#tvVersion').textContent = 'Version ' + (s.version || '?');
                 }, function () { $('#tsStatus').textContent = 'Could not read the status'; });
 
-                api('TorviaSearch/History').then(function (h) {
+                api('TorviaSearch/Adds?all=true&limit=10').then(function (h) {
                     var items = (h && h.items) || [];
                     $('#tsHistory').innerHTML = items.length ? items.slice(0, 10).map(function (i) {
-                        return '<div><b style="color:#fff">' + esc(i.user) + '</b><span style="color:#fff">' + esc(i.title) + '</span> <span class="tv-type">' + esc(i.tag) + '</span>' +
+                        return '<div><b style="color:#fff">' + esc(i.userName) + '</b><span style="color:#fff">' + esc(i.name) + '</span> <span class="tv-type">' + esc(i.tag) + '</span>' +
                             '<span class="tv-when">' + esc(new Date(i.when).toLocaleString()) + '</span></div>';
                     }).join('') : 'Nothing added yet.';
                 });
