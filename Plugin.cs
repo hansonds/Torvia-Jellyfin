@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Xml.Linq;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Model.Plugins;
@@ -33,19 +32,6 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             SaveConfiguration();
         }
 
-        // "Convert when an app can't play the file" arrived in 1.16. Servers already set up keep
-        // playing exactly as before (off); new installs start with it on.
-        if (Configuration.ConfigVersion < 2)
-        {
-            if (!string.IsNullOrWhiteSpace(Configuration.TorBoxApiKey))
-            {
-                Configuration.ConvertWhenNeeded = false;
-            }
-
-            Configuration.ConfigVersion = 2;
-            SaveConfiguration();
-        }
-
         // From 2.0.0.2 every movie added with Search & Add is named with its details from the start.
         // Only adds from now on: titles already in the library keep their names.
         if (Configuration.ConfigVersion < 3)
@@ -54,8 +40,6 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             Configuration.ConfigVersion = 3;
             SaveConfiguration();
         }
-
-        ImportOldSearchSettings(applicationPaths.PluginConfigurationsPath);
     }
 
     /// <summary>Gets the running plugin.</summary>
@@ -111,59 +95,6 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             MenuIcon = "cloud",
             EmbeddedResourcePath = GetType().Namespace + ".Configuration.configPage.html",
         };
-    }
-
-    /// <summary>
-    /// Torvia Search used to be its own plugin. Its settings (TMDB key, allowed users, tags, …) are
-    /// brought over once, so nothing has to be typed again.
-    /// </summary>
-    private void ImportOldSearchSettings(string configFolder)
-    {
-        if (Configuration.SearchSettingsImported)
-        {
-            return;
-        }
-
-        try
-        {
-            var file = Path.Combine(configFolder, "TorviaSearch.xml");
-            if (File.Exists(file) && XDocument.Load(file).Root is { } r)
-            {
-                string? S(string n) => r.Element(n)?.Value;
-                bool? B(string n) => bool.TryParse(S(n), out var b) ? b : null;
-                var c = Configuration;
-                if (string.IsNullOrWhiteSpace(c.TmdbApiKey) && !string.IsNullOrWhiteSpace(S("TmdbApiKey")))
-                {
-                    c.TmdbApiKey = S("TmdbApiKey")!.Trim();
-                }
-
-                if (string.IsNullOrWhiteSpace(c.TorBoxApiKey) && !string.IsNullOrWhiteSpace(S("TorBoxApiKey")))
-                {
-                    c.TorBoxApiKey = S("TorBoxApiKey")!.Trim();
-                }
-
-                c.TorrentioUrl = S("TorrentioUrl") is { Length: > 0 } t ? t : c.TorrentioUrl;
-                c.Tags = S("Tags") is { Length: > 0 } tags ? tags : c.Tags;
-                c.MovieTag = S("MovieTag") is { Length: > 0 } mt ? mt : c.MovieTag;
-                c.TvTag = S("TvTag") is { Length: > 0 } tt ? tt : c.TvTag;
-                c.DailyLimitPerUser = int.TryParse(S("DailyLimitPerUser"), out var lim) ? lim : c.DailyLimitPerUser;
-                c.AllowAllUsers = B("AllowAllUsers") ?? c.AllowAllUsers;
-                c.ShowCam = B("ShowCam") ?? c.ShowCam;
-                c.ReturnStreamLink = B("ReturnStreamLink") ?? c.ReturnStreamLink;
-                var users = r.Element("AllowedUserIds")?.Elements().Select(e => e.Value.Trim()).Where(v => v.Length > 0).ToArray();
-                if (users is { Length: > 0 })
-                {
-                    c.AllowedUserIds = users;
-                }
-            }
-
-            Configuration.SearchSettingsImported = true;
-            SaveConfiguration();
-        }
-        catch (Exception)
-        {
-            // Old settings unreadable: start with the defaults.
-        }
     }
 
     /// <summary>

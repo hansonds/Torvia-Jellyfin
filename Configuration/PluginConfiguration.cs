@@ -146,7 +146,4 @@ public class PluginConfiguration : BasePluginConfiguration
     /// .torrent file (admins always can). Unlike the search, this can start a download on TorBox.
     /// </summary>
     public bool AllowOwnTorrents { get; set; } = true;
-
-    /// <summary>Gets or sets a value indicating whether old Torvia Search settings were already brought over.</summary>
-    public bool SearchSettingsImported { get; set; }
 }

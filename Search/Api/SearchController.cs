@@ -244,20 +244,12 @@ public class SearchController : ControllerBase
         return item == null ? J(new { found = false }, 404) : J(new { found = true, itemId = item.Value.ToString("N") });
     }
 
-    /// <summary>Last adds, for the admin page.</summary>
-    [HttpGet("History")]
-    [Authorize(Policy = Policies.RequiresElevation)]
-    public ActionResult History() => J(new
-    {
-        items = _svc.Store.All().Take(100).Select(r => new { when = r.When, user = r.UserName, title = r.Name, tag = r.Tag }),
-    });
-
     /// <summary>
     /// Titles added through Search &amp; Add. Users get their own; admins can pass all=true
-    /// (and optionally user=&lt;id&gt;) to see everyone's.
+    /// (and optionally user=&lt;id&gt;) to see everyone's; limit=N returns only the newest N.
     /// </summary>
     [HttpGet("Adds")]
-    public ActionResult Adds([FromQuery] bool all, [FromQuery] string? user)
+    public ActionResult Adds([FromQuery] bool all, [FromQuery] string? user, [FromQuery] int? limit)
     {
         if (Deny() is { } d)
         {
@@ -276,6 +268,11 @@ public class SearchController : ControllerBase
         {
             var want = user.Replace("-", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
             list = list.Where(r => r.UserId == want);
+        }
+
+        if (limit is > 0)
+        {
+            list = list.Take(limit.Value);
         }
 
         return J(new
