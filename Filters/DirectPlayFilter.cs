@@ -101,7 +101,7 @@ public sealed class DirectPlayFilter : IAsyncActionFilter
 
                         if (web)
                         {
-                            await PrepareAsync(ms, true, PublicBase(context.HttpContext), ViewerIp.Of(context.HttpContext), context.HttpContext.RequestAborted).ConfigureAwait(false);
+                            PrepareRemote(ms, PublicBase(context.HttpContext));
                         }
                         else
                         {
@@ -111,12 +111,12 @@ public sealed class DirectPlayFilter : IAsyncActionFilter
 
                     break;
                 case BaseItemDto dto:
-                    await PrepareItemAsync(dto, web, PublicBase(context.HttpContext)).ConfigureAwait(false);
+                    PrepareItem(dto, web, PublicBase(context.HttpContext));
                     break;
                 case QueryResult<BaseItemDto> list when list.Items is not null:
                     foreach (var dto in list.Items)
                     {
-                        await PrepareItemAsync(dto, web, PublicBase(context.HttpContext)).ConfigureAwait(false);
+                        PrepareItem(dto, web, PublicBase(context.HttpContext));
                     }
 
                     break;
@@ -142,7 +142,7 @@ public sealed class DirectPlayFilter : IAsyncActionFilter
             && PlayLinks.TryParse(ms.Path, out _, out _, out _);
     }
 
-    private async Task PrepareItemAsync(BaseItemDto dto, bool web, string publicBase)
+    private static void PrepareItem(BaseItemDto dto, bool web, string publicBase)
     {
         if (dto.MediaSources is null)
         {
@@ -153,7 +153,7 @@ public sealed class DirectPlayFilter : IAsyncActionFilter
         {
             if (web)
             {
-                await PrepareAsync(ms, false, publicBase, null, CancellationToken.None).ConfigureAwait(false);
+                PrepareRemote(ms, publicBase);
             }
             else
             {
@@ -257,7 +257,10 @@ public sealed class DirectPlayFilter : IAsyncActionFilter
 
         try
         {
-            var url = await _torbox.GetStreamLinkAsync(type, itemId, fileId, context.HttpContext.RequestAborted, null, ViewerIp.Of(context.HttpContext)).ConfigureAwait(false);
+            // Apps reopen this address after a long pause or a seek: always a recent TorBox link,
+            // and the redirect must not be remembered.
+            var url = await _torbox.GetStreamLinkAsync(type, itemId, fileId, context.HttpContext.RequestAborted, TimeSpan.FromMinutes(10), ViewerIp.Of(context.HttpContext)).ConfigureAwait(false);
+            context.HttpContext.Response.Headers.CacheControl = "no-store";
             context.Result = new RedirectResult(url, permanent: false);
             return true;
         }
@@ -269,9 +272,9 @@ public sealed class DirectPlayFilter : IAsyncActionFilter
         }
     }
 
-    private async Task PrepareAsync(MediaSourceInfo ms, bool freshLink, string publicBase, string? viewerIp, CancellationToken ct)
+    private static void PrepareRemote(MediaSourceInfo ms, string publicBase)
     {
-        if (!PlayLinks.TryParse(ms.Path, out var type, out var itemId, out var fileId))
+        if (!PlayLinks.TryParse(ms.Path, out _, out _, out _))
         {
             return;
         }
@@ -280,24 +283,10 @@ public sealed class DirectPlayFilter : IAsyncActionFilter
         ms.IsRemote = true;
         ms.SupportsDirectPlay = true;
 
-        // The .strm files hold the server's local address; apps get the public one.
+        // The .strm files hold the server's local address; apps get the public one. Apps keep this
+        // address for the whole video, pauses included. It is not a TorBox link (those expire after
+        // a few hours) but Torvia's own play link: every time the app opens it again, for example
+        // when resuming after a long pause, it is sent on to a fresh TorBox link.
         ms.Path = PlayLinks.ToPublic(ms.Path!, publicBase);
-
-        if (!freshLink)
-        {
-            return;
-        }
-
-        try
-        {
-            // The app keeps this link for the whole movie (pauses included), so it gets a new one,
-            // not one that has already been sitting in the cache for a while.
-            ms.Path = await _torbox.GetStreamLinkAsync(type, itemId, fileId, ct, TimeSpan.FromMinutes(5), viewerIp).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // The .strm link still works: it redirects to TorBox when opened.
-            _log.LogWarning("Torvia: fresh link failed, client will use the play link: {Msg}", ex.Message);
-        }
     }
 }
