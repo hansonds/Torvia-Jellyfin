@@ -52,7 +52,11 @@ public class TorBoxController : ControllerBase
 
         try
         {
-            var link = await _torbox.GetStreamLinkAsync(type, itemId, fileId, ct, null, ViewerIp.Of(HttpContext)).ConfigureAwait(false);
+            // Apps come back here whenever they reopen the video (after a long pause, a seek, a
+            // dropped connection), so the TorBox link handed out is never older than 10 minutes,
+            // and the redirect itself must not be remembered by the app.
+            var link = await _torbox.GetStreamLinkAsync(type, itemId, fileId, ct, TimeSpan.FromMinutes(10), ViewerIp.Of(HttpContext)).ConfigureAwait(false);
+            Response.Headers.CacheControl = "no-store";
             return Redirect(link);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
