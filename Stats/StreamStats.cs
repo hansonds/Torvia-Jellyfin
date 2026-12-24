@@ -32,7 +32,7 @@ public sealed class StreamTotals
 public sealed class StreamStats : IHostedService
 {
     private readonly ISessionManager _sessions;
-    private readonly IMediaSourceManager _mediaSources;
+    private readonly ILibraryManager _library;
     private readonly ILogger<StreamStats> _log;
     private readonly ConcurrentDictionary<string, Tracker> _active = new();
     private readonly object _lock = new();
@@ -42,10 +42,10 @@ public sealed class StreamStats : IHostedService
     /// <summary>
     /// Initializes a new instance of the <see cref="StreamStats"/> class.
     /// </summary>
-    public StreamStats(ISessionManager sessions, IMediaSourceManager mediaSources, ILogger<StreamStats> log)
+    public StreamStats(ISessionManager sessions, ILibraryManager library, ILogger<StreamStats> log)
     {
         _sessions = sessions;
-        _mediaSources = mediaSources;
+        _library = library;
         _log = log;
         Instance = this;
     }
@@ -196,12 +196,15 @@ public sealed class StreamStats : IHostedService
 
     private double BytesPerSecond(PlaybackProgressEventArgs e)
     {
-        var sources = _mediaSources.GetStaticMediaSources(e.Item, false);
-        var src = sources.FirstOrDefault(s => string.Equals(s.Id, e.MediaSourceId, StringComparison.OrdinalIgnoreCase)) ?? sources.FirstOrDefault();
-        long bitrate = src?.Bitrate ?? 0;
-        if (bitrate <= 0 && src?.MediaStreams is { } streams)
+        // The version being played (a movie can have several), read straight from the item so this
+        // works the same on Jellyfin 12 and 13 (13 changed the media-source methods).
+        var item = Guid.TryParse(e.MediaSourceId, out var sourceId) && sourceId != Guid.Empty
+            ? _library.GetItemById(sourceId) ?? e.Item
+            : e.Item;
+        long bitrate = item?.TotalBitrate ?? 0;
+        if (bitrate <= 0 && item is not null)
         {
-            bitrate = streams.Where(m => m.BitRate.HasValue).Sum(m => (long)m.BitRate!.Value);
+            bitrate = item.GetMediaStreams().Where(m => m.BitRate.HasValue).Sum(m => (long)m.BitRate!.Value);
         }
 
         // Unknown bitrate: assume a typical 1080p file (8 Mbit/s).

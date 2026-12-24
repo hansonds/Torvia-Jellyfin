@@ -1,0 +1,39 @@
+name: Check against next Jellyfin
+
+# Builds Torvia against Jellyfin's development branch (the next major version) to catch
+# breaking API changes early. It publishes nothing.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get Jellyfin (master)
+        run: git clone --depth 1 https://github.com/jellyfin/jellyfin "$RUNNER_TEMP/jellyfin"
+
+      - name: Read Jellyfin's .NET version
+        id: net
+        run: |
+          echo "sdk=$(jq -r .sdk.version "$RUNNER_TEMP/jellyfin/global.json")" >> "$GITHUB_OUTPUT"
+          echo "tfm=$(grep -oP '(?<=<TargetFramework>)[^<]+' "$RUNNER_TEMP/jellyfin/MediaBrowser.Controller/MediaBrowser.Controller.csproj")" >> "$GITHUB_OUTPUT"
+          grep -h VersionPrefix "$RUNNER_TEMP/jellyfin/MediaBrowser.Controller/MediaBrowser.Controller.csproj"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ steps.net.outputs.sdk }}
+
+      - name: Build Torvia against it
+        run: |
+          rm -f global.json
+          dotnet build PhoenicxTorBox.csproj -c Release \
+            -p:JellyfinSrc="$RUNNER_TEMP/jellyfin" \
+            -p:TargetFramework=${{ steps.net.outputs.tfm }} 2>&1 | tee build.log
+          grep -E "error CS|Build succeeded|Error\(s\)" build.log | sort -u
