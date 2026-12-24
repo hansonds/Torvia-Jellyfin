@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- Only for the next-Jellyfin check: build for that Jellyfin's .NET version. -->
+    <TargetFramework Condition="'$(JellyfinTfm)' != ''">$(JellyfinTfm)</TargetFramework>
     <RootNamespace>PhoenicxTorBox</RootNamespace>
     <AssemblyName>PhoenicxTorBox</AssemblyName>
     <Version>2.0.0.5</Version>

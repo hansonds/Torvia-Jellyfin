@@ -32,8 +32,11 @@ jobs:
 
       - name: Build Torvia against it
         run: |
+          set -o pipefail
           rm -f global.json
           dotnet build PhoenicxTorBox.csproj -c Release \
             -p:JellyfinSrc="$RUNNER_TEMP/jellyfin" \
-            -p:TargetFramework=${{ steps.net.outputs.tfm }} 2>&1 | tee build.log
-          grep -E "error CS|Build succeeded|Error\(s\)" build.log | sort -u
+            -p:JellyfinTfm=${{ steps.net.outputs.tfm }} 2>&1 | tee build.log
+          echo "----- summary -----"
+          grep -E "error |warning CS0618|warning CS0612|Build succeeded|Error\(s\)" build.log | grep -v "/jellyfin/" | sort -u
+          grep -q "Build succeeded" build.log
