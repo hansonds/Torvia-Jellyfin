@@ -176,6 +176,12 @@ even on a small server.
 - 🆓 **Free, and private to your server** — uses your own free Firebase project; nothing goes
   through anyone else. Full details: [Push notifications](#-push-notifications-phoenixa).
 
+### 📺 Live TV (PHOENIXA)
+- Add up to 5 IPTV playlists (M3U links) on the **Live TV** tab and choose which users get them.
+  PHOENIXA shows them to those users by itself.
+- Your server reads the playlists; the playlist links are never sent to users or written to the log.
+  The channel addresses inside a playlist do go to the app, which plays them directly.
+
 ### Safe and private
 - 🔒 **Your TorBox API key never leaves the server.** Apps only get short-lived TorBox links.
 - ✍️ **Signed play links** — nobody can guess a link to your files.
@@ -297,6 +303,16 @@ app with its download links.
 
 The tab also shows how many devices are registered (and how many are yours), the setup steps,
 and the PHOENIXA app with its download links.
+
+### Live TV tab
+
+| Setting | What it does | Default |
+|---|---|---|
+| Playlists 1–5 | Name, M3U link and an on/off switch. **Check** reads the link and shows the number of channels. GitHub file pages are turned into their raw link. | empty |
+| All users | Everyone on this server gets the playlists. | off |
+| User list | Who gets the playlists. Admins must be selected too. | none |
+
+API for apps: [SEARCH-API.md](SEARCH-API.md#live-tv-api-torvialive).
 
 ### Start a sync from a script or bot
 Create an API key in **Dashboard → API Keys**, then:

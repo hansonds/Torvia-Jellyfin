@@ -39,6 +39,20 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<Push.FcmSender>();
         serviceCollection.AddSingleton<Push.PushNotifier>();
         serviceCollection.AddHostedService(sp => sp.GetRequiredService<Push.PushNotifier>());
+        // Live TV playlists for PHOENIXA. Its own HTTP client without request logging: the links are private.
+        serviceCollection.AddSingleton<Live.LiveStore>();
+        serviceCollection.AddHttpClient(Live.LiveStore.HttpClientName, c =>
+            {
+                c.Timeout = Timeout.InfiniteTimeSpan;
+                c.DefaultRequestHeaders.UserAgent.ParseAdd("Torvia/2.0");
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                AutomaticDecompression = System.Net.DecompressionMethods.All,
+            })
+            .RemoveAllLoggers();
         serviceCollection.PostConfigure<MvcOptions>(o => o.Filters.AddService<DirectPlayFilter>());
     }
 }
