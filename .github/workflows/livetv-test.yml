@@ -1,0 +1,29 @@
+name: Live TV test
+on:
+  push:
+    branches: [live-tv]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet build PhoenicxTorBox.csproj -c Release -o out
+      - run: |
+          pip install -q playwright && playwright install --with-deps chromium >/dev/null
+          curl -sL -o old.zip https://github.com/${{ github.repository }}/releases/download/v2.0.0.5/torvia_2.0.0.5.zip
+          mkdir -p /tmp/jf/config/plugins/Torvia /tmp/jf/cache && unzip -q old.zip -d /tmp/jf/config/plugins/Torvia
+          docker run -d --name jf --network host --user "$(id -u):$(id -g)" -v /tmp/jf/config:/config -v /tmp/jf/cache:/cache jellyfin/jellyfin:latest
+      - run: python -u citest/test.py
+      - if: always()
+        run: docker logs jf 2>&1 | grep -iE "torvia|phoenicx|ERR" | tail -40
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots

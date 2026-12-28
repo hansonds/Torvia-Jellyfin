@@ -131,6 +131,7 @@
                 <button type="button" class="tv-tab" data-tab="main">Library &amp; playback</button>
                 <button type="button" class="tv-tab" data-tab="search">Search &amp; Add</button>
                 <button type="button" class="tv-tab" data-tab="push">Push notifications</button>
+                <button type="button" class="tv-tab" data-tab="live">Live TV</button>
             </div>
 
             <!-- ============ TAB 1 ============ -->
@@ -492,6 +493,33 @@
                     <div class="tv-savebar">
                         <button type="submit" class="tv-btn primary">Save settings</button>
                         <span class="tv-mute">Changes apply right away.</span>
+                    </div>
+                </form>
+            </div>
+
+            <!-- ============ TAB 4 ============ -->
+            <div class="tvPane" data-pane="live" style="display:none">
+                <form id="TorviaLiveForm">
+                    <div class="tv-grid">
+                        <div class="tv-card tv-full">
+                            <h3>📺 Playlists</h3>
+                            <div class="tv-sub">Up to 5 IPTV playlists (M3U links). PHOENIXA shows them by itself to the users you choose below. This server reads the links; users never see them.</div>
+                            <div id="lvSlots"></div>
+                        </div>
+
+                        <div class="tv-card tv-full">
+                            <h3>👥 Who gets them</h3>
+                            <div class="tv-sub">Admins must be selected too.</div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="LiveAllowAllUsers" /><span>All users</span></label>
+                            </div>
+                            <div id="lvUsers" class="tv-users"></div>
+                        </div>
+                    </div>
+
+                    <div class="tv-savebar">
+                        <button type="submit" class="tv-btn primary">Save settings</button>
+                        <span class="tv-mute" id="lvNote">Changes apply right away.</span>
                     </div>
                 </form>
             </div>
@@ -991,6 +1019,135 @@
         })();
     </script>
 
+    <!-- ============ Tab 4 script ============ -->
+    <script type="text/javascript">
+        (function () {
+            var pluginId = 'd793e3f9-364f-4640-9ebb-7c807bfcb90e';
+            var page = document.querySelector('#PhoenicxTorBoxPage');
+            var SLOTS = 5, usersLoaded = false;
+
+            function $(sel) { return page.querySelector(sel); }
+            function esc(s) {
+                return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+                    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+                });
+            }
+            function norm(id) { return String(id || '').replace(/-/g, '').toLowerCase(); }
+            function say(el, text, kind) { el.className = 'tv-note ' + (kind || ''); el.textContent = text; }
+
+            // A GitHub "blob" page is turned into the raw file.
+            function cleanLink(v) {
+                return v.trim().replace(/^https?:\/\/(?:www\.)?github\.com\/([^\/]+)\/([^\/]+)\/blob\/([^?#]+).*$/i, 'https://raw.githubusercontent.com/$1/$2/$3');
+            }
+            function goodLink(v) { return /^https?:\/\/[^\s\/]+/i.test(v); }
+
+            function drawSlots(list) {
+                var html = '';
+                for (var i = 0; i < SLOTS; i++) {
+                    var p = list[i] || {};
+                    html += '<div class="lvSlot" style="padding:.9em 0;border-top:1px solid var(--tv-line)">' +
+                        '<div class="tv-row" style="gap:1em;align-items:flex-end">' +
+                        '<div class="inputContainer" style="flex:1;min-width:150px;margin-bottom:0"><label class="inputLabel" for="lvName' + i + '">' + (i + 1) + '. Name</label>' +
+                        '<input is="emby-input" type="text" class="lvName" id="lvName' + i + '" maxlength="60" placeholder="Live TV" value="' + esc(p.Name) + '" /></div>' +
+                        '<div class="inputContainer" style="flex:3;min-width:220px;margin-bottom:0"><label class="inputLabel" for="lvUrl' + i + '">M3U link</label>' +
+                        '<input is="emby-input" type="text" class="lvUrl" id="lvUrl' + i + '" autocomplete="off" spellcheck="false" placeholder="https://…" value="' + esc(p.Url) + '" /></div>' +
+                        '</div><div class="tv-row" style="gap:1em;margin-top:.6em">' +
+                        '<label style="display:inline-flex;align-items:center;gap:.5em;cursor:pointer"><input type="checkbox" class="lvOn"' + (p.Enabled ? ' checked' : '') + ' /><span>On</span></label>' +
+                        '<button type="button" class="tv-btn lvCheck">Check</button><span class="tv-note" role="status"></span></div></div>';
+                }
+                $('#lvSlots').innerHTML = html;
+            }
+
+            function refreshUsers() {
+                $('#lvUsers').classList.toggle('off', $('#LiveAllowAllUsers').checked);
+                $('#lvUsers').querySelectorAll('.tv-user').forEach(function (l) { l.classList.toggle('on', l.querySelector('input').checked); });
+            }
+
+            function loadUsers(allowed) {
+                usersLoaded = false;
+                var ids = allowed.map(norm);
+                ApiClient.getUsers().then(function (users) {
+                    $('#lvUsers').innerHTML = users.map(function (u) {
+                        return '<label class="tv-user"><input type="checkbox" class="lvUser" data-id="' + esc(u.Id) + '"' + (ids.indexOf(norm(u.Id)) >= 0 ? ' checked' : '') + ' />' +
+                            '<span>' + esc(u.Name) + '</span>' + (u.Policy && u.Policy.IsAdministrator ? '<span class="tv-admin">admin</span>' : '') + '</label>';
+                    }).join('');
+                    usersLoaded = true;
+                    refreshUsers();
+                }, function () { $('#lvUsers').textContent = 'Could not read the users.'; });
+            }
+
+            $('#LiveAllowAllUsers').addEventListener('change', refreshUsers);
+            $('#lvUsers').addEventListener('change', refreshUsers);
+
+            $('#lvSlots').addEventListener('change', function (e) {
+                if (e.target.classList.contains('lvUrl')) e.target.value = cleanLink(e.target.value);
+            });
+
+            $('#lvSlots').addEventListener('click', function (e) {
+                var b = e.target.closest('.lvCheck');
+                if (!b) return;
+                var slot = b.closest('.lvSlot'), input = slot.querySelector('.lvUrl'), out = slot.querySelector('.tv-note');
+                input.value = cleanLink(input.value);
+                if (!goodLink(input.value)) { say(out, 'Enter a link that starts with http:// or https://', 'bad'); return; }
+                b.disabled = true;
+                say(out, 'Checking…');
+                fetch(ApiClient.getUrl('TorviaLive/Admin/Check'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'MediaBrowser Token="' + ApiClient.accessToken() + '"' },
+                    body: JSON.stringify({ url: input.value })
+                }).then(function (r) {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json();
+                }).then(function (r) {
+                    if (r.ok) say(out, '✓ ' + r.channels + (r.channels === 1 ? ' channel' : ' channels'), 'ok');
+                    else say(out, '✕ ' + r.error, 'bad');
+                }).catch(function (err) { say(out, '✕ Could not check the link (' + err.message + ')', 'bad'); })
+                    .then(function () { b.disabled = false; });
+            });
+
+            page.addEventListener('pageshow', function () {
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    drawSlots(c.LivePlaylists || []);
+                    $('#LiveAllowAllUsers').checked = !!c.LiveAllowAllUsers;
+                    loadUsers(c.LiveAllowedUserIds || []);
+                });
+            });
+
+            $('#TorviaLiveForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                var bad = 0;
+                var list = Array.prototype.map.call(page.querySelectorAll('.lvSlot'), function (s, i) {
+                    var url = cleanLink(s.querySelector('.lvUrl').value);
+                    s.querySelector('.lvUrl').value = url;
+                    if (url && !goodLink(url)) {
+                        bad = bad || i + 1;
+                        say(s.querySelector('.tv-note'), 'Enter a link that starts with http:// or https://', 'bad');
+                    }
+                    return { Name: s.querySelector('.lvName').value.trim(), Url: url, Enabled: s.querySelector('.lvOn').checked };
+                });
+                if (!list.length) return false;
+                if (bad) { say($('#lvNote'), 'Not saved: the link in slot ' + bad + ' is not valid.', 'bad'); return false; }
+                say($('#lvNote'), 'Changes apply right away.', 'tv-mute');
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    c.LivePlaylists = list;
+                    c.LiveAllowAllUsers = $('#LiveAllowAllUsers').checked;
+                    if (usersLoaded) {
+                        c.LiveAllowedUserIds = Array.prototype.filter.call(page.querySelectorAll('.lvUser'), function (x) { return x.checked; })
+                            .map(function (x) { return x.getAttribute('data-id'); });
+                    }
+                    return ApiClient.updatePluginConfiguration(pluginId, c);
+                }).then(function (r) {
+                    Dashboard.processPluginConfigurationUpdateResult(r);
+                }, function () {
+                    Dashboard.hideLoadingMsg();
+                    say($('#lvNote'), 'Could not save the settings.', 'bad');
+                });
+                return false;
+            });
+        })();
+    </script>
+
     <!-- ============ Tabs ============ -->
     <script type="text/javascript">
         (function () {
@@ -1005,7 +1162,7 @@
             });
             var start = 'main';
             try { start = sessionStorage.getItem('torviaTab') || 'main'; } catch (e) { }
-            show(start === 'search' || start === 'push' ? start : 'main');
+            show(start === 'search' || start === 'push' || start === 'live' ? start : 'main');
         })();
     </script>
 </div>

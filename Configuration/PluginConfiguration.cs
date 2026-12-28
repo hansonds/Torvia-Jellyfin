@@ -146,4 +146,15 @@ public class PluginConfiguration : BasePluginConfiguration
     /// .torrent file (admins always can). Unlike the search, this can start a download on TorBox.
     /// </summary>
     public bool AllowOwnTorrents { get; set; } = true;
+
+    // ---------------- Live TV (fourth tab) ----------------
+
+    /// <summary>Gets or sets the IPTV playlists, in slot order. Only the first 5 are used.</summary>
+    public LivePlaylist[] LivePlaylists { get; set; } = Array.Empty<LivePlaylist>();
+
+    /// <summary>Gets or sets a value indicating whether every signed-in user gets the playlists.</summary>
+    public bool LiveAllowAllUsers { get; set; }
+
+    /// <summary>Gets or sets the ids of the users who get the playlists (admins must be chosen too).</summary>
+    public string[] LiveAllowedUserIds { get; set; } = Array.Empty<string>();
 }

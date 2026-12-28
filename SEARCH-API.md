@@ -194,3 +194,35 @@ https://jellyfin.example.com/TorviaSearch/Web#token=<AccessToken>&name=<UserName
 In an Android WebView turn on `settings.domStorageEnabled = true` and `javaScriptEnabled = true`.
 Without a token the page uses its own saved sign-in, then the Jellyfin web sign-in in that
 browser, and only then shows its sign-in form. A sign-in made on the page is remembered on the device.
+
+---
+
+# Live TV API (`/TorviaLive`)
+
+The admin adds up to 5 IPTV playlists (M3U) on the plugin's **Live TV** tab and chooses who gets
+them. Same sign-in as above. A 404 on `/TorviaLive/Playlists` means the plugin is missing or older than 2.0.0.6.
+All JSON names are camelCase, and settings changes work right away.
+
+## `GET /TorviaLive/Playlists`
+
+```json
+{ "playlists": [ { "id": "ab12cd34ef56", "name": "Family TV" } ] }
+```
+
+- Only playlists that are switched on, in slot order. A user who isn't chosen gets an empty list
+  (still 200). Admins get no exception: they must be chosen too, or **All users** must be on.
+- `id` stays the same while the link stays the same, and changes when the link changes: when the
+  id is new, load the playlist again.
+- The playlist's own link is never returned. Sent with `Cache-Control: no-store`.
+
+## `GET /TorviaLive/Playlists/{id}/m3u`
+
+The playlist text, unchanged, UTF-8, `Content-Type: audio/x-mpegurl`. The server downloads it
+(20 seconds, 20 MB at most) and keeps it for 10 minutes. If the source fails later, the last good copy is sent.
+
+- 404 `{ "error": "…" }` — unknown id, or this user isn't chosen (any more).
+- 502 `{ "error": "…" }` — the source can't be read and there is no earlier copy.
+
+## `POST /TorviaLive/Admin/Check` (admins only)
+
+Body `{ "url": "https://…" }`. Answer `{ "ok": true, "channels": 212 }` or `{ "ok": false, "error": "…" }`.
