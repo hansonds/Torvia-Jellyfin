@@ -64,8 +64,11 @@ def lib(n,t,path): return req('POST',f'/Library/VirtualFolders?name={n}&collecti
 def items():
     r=req('GET',f'/Items?userId={uid}&recursive=true&includeItemTypes=Movie,Series&fields=RemoteTrailers,ProviderIds,Overview,Path,Settings')[1]['Items']
     return {int(x['ProviderIds'].get('Tmdb',0)):x for x in r}
-def scan():
-    time.sleep(3)
+def scan(want=None):
+    task=lambda:[x for x in req('GET','/ScheduledTasks')[1] if x['Key']=='RefreshLibrary'][0]
+    for _ in range(40):
+        if task()['State']!='Idle': break
+        time.sleep(.25)
     for _ in range(120):
         t=[x for x in req('GET','/ScheduledTasks')[1] if x['Key']=='RefreshLibrary'][0]
         if t['State']=='Idle': break
@@ -74,7 +77,7 @@ def scan():
 def refresh(i,q='metadataRefreshMode=FullRefresh&imageRefreshMode=Default'): return req('POST',f"/Items/{i}/Refresh?{q}")[0]
 tr=lambda x:[t['Url'].split('v=')[1] for t in x.get('RemoteTrailers') or []]
 # existing library, before Torvia has a key
-print('libs',lib('Movies','movies','/media/movies'),lib('TV','tvshows','/media/tv')); scan(); I=items(); print({k:tr(v) for k,v in I.items()})
+print('libs',lib('Movies','movies','/media/movies'),lib('TV','tvshows','/media/tv')); scan(); print(req('POST','/Library/Refresh')[0]); scan(); I=items(); print(req('GET',f'/Items?userId={uid}&recursive=true&fields=ProviderIds,Path')[1].get('TotalRecordCount'),os.listdir('/tmp/jf/media')); print({k:tr(v) for k,v in I.items()})
 ok('all found, none has a trailer yet',len(I)==10 and all(not tr(v) for k,v in I.items() if k!=108),I.keys()); ok('no key: no lookups',not mine)
 x=req('GET',f"/Users/{uid}/Items/{I[107]['Id']}")[1]; x['LockData']=True; print('lock',req('POST',f"/Items/{I[107]['Id']}",x)[0])
 before=items(); key('0'*32)
