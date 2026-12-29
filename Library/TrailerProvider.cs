@@ -1,4 +1,3 @@
-using System.Globalization;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
@@ -13,7 +12,7 @@ namespace PhoenicxTorBox.Library;
 /// <summary>
 /// Fills in missing trailers. Jellyfin asks TMDB for videos in the library's language only, so many
 /// Indian titles end up without one. This runs as the last step of a metadata refresh, in every
-/// movie and TV library: when the title has a TMDB id and still no trailer, one is looked up in
+/// movie and TV library: when the title has a TMDB or IMDb id and still no trailer, one is looked up in
 /// other languages. Nothing else is changed, and locked titles are left alone.
 /// </summary>
 public sealed class TrailerProvider : ICustomMetadataProvider<Movie>, ICustomMetadataProvider<Series>, IHasOrder
@@ -63,8 +62,7 @@ public sealed class TrailerProvider : ICustomMetadataProvider<Movie>, ICustomMet
         if (Plugin.Instance?.Configuration.FillTrailers != true
             || item.RemoteTrailers is { Count: > 0 }
             || string.IsNullOrWhiteSpace(Plugin.Instance?.Configuration.TmdbApiKey)
-            || DateTime.UtcNow.Ticks < Interlocked.Read(ref _pausedUntilTicks)
-            || !int.TryParse(item.GetProviderId(MetadataProvider.Tmdb), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            || DateTime.UtcNow.Ticks < Interlocked.Read(ref _pausedUntilTicks))
         {
             return ItemUpdateType.None;
         }
@@ -73,7 +71,8 @@ public sealed class TrailerProvider : ICustomMetadataProvider<Movie>, ICustomMet
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(Timeout);
-            if (await _tmdb.GetTrailerAsync(type, id, cts.Token).ConfigureAwait(false) is not { } trailer)
+            var id = await _tmdb.FindIdAsync(type, item.GetProviderId(MetadataProvider.Tmdb), item.GetProviderId(MetadataProvider.Imdb), cts.Token).ConfigureAwait(false);
+            if (id is null || await _tmdb.GetTrailerAsync(type, id.Value, cts.Token).ConfigureAwait(false) is not { } trailer)
             {
                 return ItemUpdateType.None;
             }

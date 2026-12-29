@@ -48,7 +48,7 @@ public class SearchController : ControllerBase
         {
             installed = true,
             userName = id == Guid.Empty ? null : _users.GetUserById(id)?.Username,
-            version = typeof(Plugin).Assembly.GetName().Version?.ToString(),
+            version = Plugin.Instance?.Version.ToString(),
             allowed,
             ready,
             enabled = allowed && ready,

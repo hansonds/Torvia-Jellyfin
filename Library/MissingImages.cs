@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Globalization;
 using System.Net;
 using System.Threading.Channels;
 using MediaBrowser.Controller.Entities;
@@ -141,14 +140,18 @@ public sealed class MissingImages : IHostedService, IDisposable
     private async Task FillAsync(BaseItem item, CancellationToken ct)
     {
         var missing = Wanted().Where(t => !item.HasImage(t)).ToList();
-        if (missing.Count == 0
-            || item.IsLocked
-            || !int.TryParse(item.GetProviderId(MetadataProvider.Tmdb), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+        if (missing.Count == 0 || item.IsLocked)
         {
             return;
         }
 
-        var found = await _tmdb.GetImagesAsync(item is Series ? "tv" : "movie", id, item.GetPreferredMetadataLanguage(), ct).ConfigureAwait(false);
+        var kind = item is Series ? "tv" : "movie";
+        if (await _tmdb.FindIdAsync(kind, item.GetProviderId(MetadataProvider.Tmdb), item.GetProviderId(MetadataProvider.Imdb), ct).ConfigureAwait(false) is not { } id)
+        {
+            return;
+        }
+
+        var found = await _tmdb.GetImagesAsync(kind, id, item.GetPreferredMetadataLanguage(), ct).ConfigureAwait(false);
         var added = new List<string>();
         try
         {

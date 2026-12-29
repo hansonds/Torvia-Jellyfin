@@ -1,4 +1,5 @@
 using MediaBrowser.Common.Net;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -17,6 +18,7 @@ public class TmdbClient
     private static readonly string[] TrailerLanguages = { "en", "ml", "ta", "hi", "te", "kn" };
 
     private readonly IHttpClientFactory _http;
+    private readonly ConcurrentDictionary<string, int> _imdbIds = new(StringComparer.Ordinal);
 
     /// <summary>Initializes a new instance of the <see cref="TmdbClient"/> class.</summary>
     public TmdbClient(IHttpClientFactory http) => _http = http;
@@ -161,6 +163,44 @@ public class TmdbClient
 
             return d;
         }
+    }
+
+    /// <summary>The TMDB id of a library item; found through its IMDb id when it has no TMDB id. Null when unknown.</summary>
+    public async Task<int?> FindIdAsync(string type, string? tmdbId, string? imdbId, CancellationToken ct)
+    {
+        if (int.TryParse(tmdbId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0)
+        {
+            return id;
+        }
+
+        imdbId = imdbId?.Trim().ToLowerInvariant();
+        if (imdbId is null || !Regex.IsMatch(imdbId, @"^tt\d{5,10}$"))
+        {
+            return null;
+        }
+
+        var key = type + ":" + imdbId;
+        if (_imdbIds.TryGetValue(key, out id))
+        {
+            return id;
+        }
+
+        try
+        {
+            using var doc = await GetAsync($"/find/{imdbId}?external_source=imdb_id", ct).ConfigureAwait(false);
+            if (doc.RootElement.TryGetProperty(type == "tv" ? "tv_results" : "movie_results", out var found)
+                && found.ValueKind == JsonValueKind.Array
+                && found.GetArrayLength() > 0)
+            {
+                return _imdbIds[key] = found[0].GetProperty("id").GetInt32();
+            }
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            // Unknown to TMDB.
+        }
+
+        return null;
     }
 
     /// <summary>
