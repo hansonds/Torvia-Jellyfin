@@ -161,6 +161,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets a value indicating whether missing logos are filled in from TMDB.</summary>
     public bool FillLogos { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether Indian titles get the best rated picture in any
+    /// language (of the kinds of pictures switched on above), also in place of Jellyfin's choice.
+    /// </summary>
+    public bool FillBestRated { get; set; } = true;
+
     // ---------------- Live TV (fourth tab) ----------------
 
     /// <summary>Gets or sets the IPTV playlists, in slot order. Only the first 5 are used.</summary>

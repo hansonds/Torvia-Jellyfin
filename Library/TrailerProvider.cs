@@ -43,13 +43,13 @@ public sealed class TrailerProvider : ICustomMetadataProvider<Movie>, ICustomMet
 
     /// <inheritdoc />
     public Task<ItemUpdateType> FetchAsync(Movie item, MetadataRefreshOptions options, CancellationToken cancellationToken) =>
-        FillAsync(item, "movie", cancellationToken);
+        FillAsync(item, "movie", options, cancellationToken);
 
     /// <inheritdoc />
     public Task<ItemUpdateType> FetchAsync(Series item, MetadataRefreshOptions options, CancellationToken cancellationToken) =>
-        FillAsync(item, "tv", cancellationToken);
+        FillAsync(item, "tv", options, cancellationToken);
 
-    private async Task<ItemUpdateType> FillAsync(BaseItem item, string type, CancellationToken ct)
+    private async Task<ItemUpdateType> FillAsync(BaseItem item, string type, MetadataRefreshOptions options, CancellationToken ct)
     {
         if (item.IsLocked || item.ExtraType.HasValue)
         {
@@ -57,7 +57,7 @@ public sealed class TrailerProvider : ICustomMetadataProvider<Movie>, ICustomMet
         }
 
         // Jellyfin fetches images after this step; what is missing then is filled in later.
-        _images.Enqueue(item);
+        _images.Enqueue(item, options);
 
         if (Plugin.Instance?.Configuration.FillTrailers != true
             || item.RemoteTrailers is { Count: > 0 }

@@ -183,6 +183,10 @@ even on a small server.
 - Posters, backdrops and logos that are still missing after Jellyfin's own refresh are filled in from
   TMDB, in any language and size, about half a minute later. The library's language and English come
   first; within a language, the picture most people like (rating and number of votes together).
+- **Indian titles: best rated picture in any language** — for movies and series made in Malayalam,
+  Tamil, Hindi, Telugu or Kannada, the best rated poster, backdrop and logo is used (of the kinds you ticked), even if
+  Jellyfin picked an English one. New titles get it by themselves; for titles you already have, tick
+  *Replace existing images* when refreshing. Picture files you put next to the video are kept.
 - This doesn't depend on the metadata or image downloaders ticked in the Jellyfin library. The title only needs a TMDB or IMDb id.
 - Tick what you want under **Missing details** on the first tab. It works in **all** your movie and TV
   libraries, for new titles by itself. For titles you already have: library ⋮ → **Refresh metadata** →
@@ -280,6 +284,7 @@ a restart. To update now: **Catalog → Torvia → pick the newest version → I
 | A folder for each TorBox tag | One library per tag. | on |
 | Include usenet / web downloads | Also list those downloads. | on |
 | Missing details: Trailers / Posters / Backdrops / Logos | Fill in from TMDB what Jellyfin didn't find, in every movie and TV library. | trailers on, the rest off |
+| Indian titles: best rated picture in any language | For the pictures ticked above: Malayalam, Tamil, Hindi, Telugu and Kannada titles get TMDB's best rated one instead of an English one. | on |
 | Name fixes | Fix titles that come out wrong, one per line: `Kaithi.2019 = Kaithi (2019)` | empty |
 
 The page also shows the **bandwidth saved** counter and the last sync result: movies, series,

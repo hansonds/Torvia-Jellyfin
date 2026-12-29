@@ -1,0 +1,25 @@
+name: Best test
+on:
+  push:
+    branches: [best]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet build PhoenicxTorBox.csproj -c Release -o out
+      - run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout /tmp/k.pem -out /tmp/c.pem -subj "/CN=api.themoviedb.org" -addext "subjectAltName=DNS:api.themoviedb.org,DNS:image.tmdb.org" 2>/dev/null
+          cat /etc/ssl/certs/ca-certificates.crt /tmp/c.pem > /tmp/ca.crt
+          mkdir -p /tmp/jf/config/plugins/Torvia /tmp/jf/cache /tmp/jf/media && cp out/PhoenicxTorBox.dll /tmp/jf/config/plugins/Torvia/
+          docker run -d --name jf --network host --add-host api.themoviedb.org:127.0.0.1 --add-host image.tmdb.org:127.0.0.1 --user "$(id -u):$(id -g)" -v /tmp/ca.crt:/etc/ssl/certs/ca-certificates.crt:ro -v /tmp/jf/config:/config -v /tmp/jf/cache:/cache -v /tmp/jf/media:/media jellyfin/jellyfin:latest
+      - run: sudo pip install -q --break-system-packages playwright && sudo playwright install --with-deps chromium >/dev/null
+      - run: sudo python3 -u citest/test.py
+      - if: always()
+        run: docker logs jf 2>&1 | grep -iE "torvia:" | tail -30

@@ -14,6 +14,9 @@ public class TmdbClient
     private const string Base = "https://api.themoviedb.org/3";
     private const string Img = "https://image.tmdb.org/t/p/";
 
+    /// <summary>TMDB's code for a picture without text ("no language").</summary>
+    private const string NoText = "xx";
+
     /// <summary>Where trailers are looked for, after the title's own language.</summary>
     private static readonly string[] TrailerLanguages = { "en", "ml", "ta", "hi", "te", "kn" };
 
@@ -238,11 +241,13 @@ public class TmdbClient
     }
 
     /// <summary>
-    /// All posters, backdrops and logos of a title, in every language, best first: the library's
-    /// language, English, the title's own language, the Indian languages, then the rest; within a
-    /// language the best liked. Backdrops without text come first.
+    /// All posters, backdrops and logos of a title, best first: the library's language, English,
+    /// without text, the title's own language, then the rest; within a language the best liked.
+    /// Backdrops without text come first. For Indian titles the title's own and the other Indian
+    /// languages come right after English or, with <paramref name="bestRated"/>, the best liked
+    /// picture comes first whichever of these languages it is in.
     /// </summary>
-    public async Task<TitleImages> GetImagesAsync(string type, int id, string? language, CancellationToken ct)
+    public async Task<TitleImages> GetImagesAsync(string type, int id, string? language, bool bestRated, CancellationToken ct)
     {
         type = type == "tv" ? "tv" : "movie";
         try
@@ -250,14 +255,17 @@ public class TmdbClient
             // Without a language, TMDB lists the images of all languages.
             using var doc = await GetAsync($"/{type}/{id}?append_to_response=images", ct).ConfigureAwait(false);
             var root = doc.RootElement;
-            var order = new[] { language ?? string.Empty, "en", Str(root, "original_language") ?? string.Empty }
-                .Concat(TrailerLanguages)
+            var original = Str(root, "original_language") ?? string.Empty;
+            var indian = original != "en" && TrailerLanguages.Contains(original);
+            var order = (indian ? new[] { language ?? string.Empty, "en", original }.Concat(TrailerLanguages) : new[] { language ?? string.Empty, "en", NoText, original })
                 .Where(l => l.Length > 0)
                 .Select(l => l.Split('-')[0].ToLowerInvariant())
                 .Distinct()
                 .ToList();
+            bestRated &= indian;
+            List<string> Read(JsonElement all, string kind) => ReadImages(all, kind, order, kind == "backdrops", bestRated);
             return root.TryGetProperty("images", out var images)
-                ? new TitleImages(ReadImages(images, "posters", order, false), ReadImages(images, "backdrops", order, true), ReadImages(images, "logos", order, false))
+                ? new TitleImages(Read(images, "posters"), Read(images, "backdrops"), Read(images, "logos"), bestRated)
                 : TitleImages.None;
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
@@ -266,7 +274,7 @@ public class TmdbClient
         }
     }
 
-    private static List<string> ReadImages(JsonElement images, string kind, List<string> order, bool textlessFirst)
+    private static List<string> ReadImages(JsonElement images, string kind, List<string> order, bool textlessFirst, bool bestRated)
     {
         if (!images.TryGetProperty(kind, out var arr) || arr.ValueKind != JsonValueKind.Array)
         {
@@ -275,13 +283,20 @@ public class TmdbClient
 
         int Rank(string? lang)
         {
-            if (string.IsNullOrEmpty(lang))
+            lang = string.IsNullOrEmpty(lang) ? NoText : lang.ToLowerInvariant();
+            if (bestRated)
             {
-                return textlessFirst ? -1 : order.Count;
+                // English, the Indian languages and no text are equal; a Japanese poster is a last resort.
+                return lang == NoText || order.Contains(lang) ? 0 : 1;
             }
 
-            var i = order.IndexOf(lang.ToLowerInvariant());
-            return i >= 0 ? i : order.Count + 1;
+            if (lang == NoText && textlessFirst)
+            {
+                return -1;
+            }
+
+            var i = order.IndexOf(lang);
+            return i >= 0 ? i : lang == NoText ? order.Count : order.Count + 1;
         }
 
         static double Num(JsonElement e, string name) =>
@@ -402,8 +417,8 @@ public class TmdbClient
 public sealed record TrailerInfo(string Key, string Name, string Type, string Language, bool Official, string Published);
 
 /// <summary>Image links of a title on TMDB, best first.</summary>
-public sealed record TitleImages(List<string> Posters, List<string> Backdrops, List<string> Logos)
+public sealed record TitleImages(List<string> Posters, List<string> Backdrops, List<string> Logos, bool IsBestRated)
 {
     /// <summary>Gets an empty set.</summary>
-    public static TitleImages None => new(new List<string>(), new List<string>(), new List<string>());
+    public static TitleImages None => new(new List<string>(), new List<string>(), new List<string>(), false);
 }
