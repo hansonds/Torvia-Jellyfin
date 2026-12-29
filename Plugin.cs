@@ -23,6 +23,12 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         : base(applicationPaths, xmlSerializer)
     {
         Instance = this;
+
+        // Three-part versions (3.0.0). .NET always adds a fourth part to the file's own version, and
+        // Jellyfin can't disable or uninstall a plugin whose two versions differ.
+        var v = GetType().Assembly.GetName().Version!;
+        SetAttributes(AssemblyFilePath, DataFolderPath, new Version(v.Major, v.Minor, v.Build));
+
         DataPath = applicationPaths.DataPath;
         ProgramDataPath = applicationPaths.ProgramDataPath;
 

@@ -183,7 +183,7 @@ even on a small server.
 - Posters, backdrops and logos that are still missing after Jellyfin's own refresh are filled in from
   TMDB, in any language and size, about half a minute later. The library's language and English come
   first; within a language, the picture most people like (rating and number of votes together).
-- This doesn't depend on the metadata or image downloaders ticked in the Jellyfin library. The title only needs a TMDB id.
+- This doesn't depend on the metadata or image downloaders ticked in the Jellyfin library. The title only needs a TMDB or IMDb id.
 - Tick what you want under **Missing details** on the first tab. It works in **all** your movie and TV
   libraries, for new titles by itself. For titles you already have: library ⋮ → **Refresh metadata** →
   *Search for missing metadata*.
