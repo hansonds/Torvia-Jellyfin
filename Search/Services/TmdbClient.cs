@@ -197,6 +197,67 @@ public class TmdbClient
         }
     }
 
+    /// <summary>
+    /// All posters, backdrops and logos of a title, in every language, best first: the library's
+    /// language, English, the title's own language, the Indian languages, then the rest. Backdrops
+    /// without text come first.
+    /// </summary>
+    public async Task<TitleImages> GetImagesAsync(string type, int id, string? language, CancellationToken ct)
+    {
+        type = type == "tv" ? "tv" : "movie";
+        try
+        {
+            // Without a language, TMDB lists the images of all languages.
+            using var doc = await GetAsync($"/{type}/{id}?append_to_response=images", ct).ConfigureAwait(false);
+            var root = doc.RootElement;
+            var order = new[] { language ?? string.Empty, "en", Str(root, "original_language") ?? string.Empty }
+                .Concat(TrailerLanguages)
+                .Where(l => l.Length > 0)
+                .Select(l => l.Split('-')[0].ToLowerInvariant())
+                .Distinct()
+                .ToList();
+            return root.TryGetProperty("images", out var images)
+                ? new TitleImages(ReadImages(images, "posters", order, false), ReadImages(images, "backdrops", order, true), ReadImages(images, "logos", order, false))
+                : TitleImages.None;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return TitleImages.None;
+        }
+    }
+
+    private static List<string> ReadImages(JsonElement images, string kind, List<string> order, bool textlessFirst)
+    {
+        if (!images.TryGetProperty(kind, out var arr) || arr.ValueKind != JsonValueKind.Array)
+        {
+            return new List<string>();
+        }
+
+        int Rank(string? lang)
+        {
+            if (string.IsNullOrEmpty(lang))
+            {
+                return textlessFirst ? -1 : order.Count;
+            }
+
+            var i = order.IndexOf(lang.ToLowerInvariant());
+            return i >= 0 ? i : order.Count + 1;
+        }
+
+        static double Num(JsonElement e, string name) =>
+            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
+
+        // SVG logos come last; TMDB also serves them as PNG under the same name.
+        return arr.EnumerateArray()
+            .Where(e => Str(e, "file_path") is { } p && Regex.IsMatch(p, @"^/[\w.-]+$"))
+            .OrderBy(e => Str(e, "file_path")!.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+            .ThenBy(e => Rank(Str(e, "iso_639_1")))
+            .ThenByDescending(e => Num(e, "vote_average"))
+            .ThenByDescending(e => Num(e, "width"))
+            .Select(e => Img + "original" + Regex.Replace(Str(e, "file_path")!, @"\.svg$", ".png", RegexOptions.IgnoreCase))
+            .ToList();
+    }
+
     private static List<TrailerInfo> ReadVideos(JsonElement videos)
     {
         var list = new List<TrailerInfo>();
@@ -294,3 +355,10 @@ public class TmdbClient
 
 /// <summary>One YouTube video of a title on TMDB.</summary>
 public sealed record TrailerInfo(string Key, string Name, string Type, string Language, bool Official, string Published);
+
+/// <summary>Image links of a title on TMDB, best first.</summary>
+public sealed record TitleImages(List<string> Posters, List<string> Backdrops, List<string> Logos)
+{
+    /// <summary>Gets an empty set.</summary>
+    public static TitleImages None => new(new List<string>(), new List<string>(), new List<string>());
+}

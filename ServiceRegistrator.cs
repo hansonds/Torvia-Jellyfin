@@ -24,6 +24,8 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddHostedService<LibraryMover>();
         // Torvia Search (search any movie or show and add it to TorBox)
         serviceCollection.AddSingleton<TorviaSearch.Services.TmdbClient>();
+        serviceCollection.AddSingleton<MissingImages>();
+        serviceCollection.AddHostedService(sp => sp.GetRequiredService<MissingImages>());
         serviceCollection.AddSingleton<TorviaSearch.Services.TorrentioClient>();
         serviceCollection.AddSingleton<TorviaSearch.Services.TorBoxApi>();
         serviceCollection.AddSingleton<TorviaSearch.Services.AddStore>();

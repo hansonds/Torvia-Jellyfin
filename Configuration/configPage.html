@@ -254,6 +254,24 @@
                             </div>
                         </div>
 
+                        <div class="tv-card">
+                            <h3>🧩 Missing details</h3>
+                            <div class="tv-sub">When Jellyfin finds none, Torvia looks on TMDB in the title's own language, English and other languages. For all your movie and TV libraries.</div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="FillTrailers" /><span>Trailers</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="FillPosters" /><span>Posters</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="FillBackdrops" /><span>Backdrops</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="FillLogos" /><span>Logos</span></label>
+                            </div>
+                            <div class="fieldDescription">Nothing you already have is replaced. New titles are done by themselves. For existing ones: library ⋮ → Refresh metadata → Search for missing metadata. Needs the TMDB API key on the Search &amp; Add tab.</div>
+                        </div>
+
                         <div class="tv-card tv-full">
                             <h3>✏️ Name fixes</h3>
                             <div class="tv-sub">Only needed when a title comes out wrong. One per line: <code>text in the TorBox name = Title (Year)</code></div>
@@ -537,7 +555,7 @@
             var pluginId = 'd793e3f9-364f-4640-9ebb-7c807bfcb90e';
             var page = document.querySelector('#PhoenicxTorBoxPage');
             var fields = ['TorBoxApiKey', 'PublicServerUrl', 'TimeZone', 'LibraryPath', 'NameFixes'];
-            var checks = ['DirectToClients', 'ConvertWhenNeeded', 'NearestServerPerViewer', 'FoldersByTag', 'IncludeUsenet', 'IncludeWebDownloads'];
+            var checks = ['DirectToClients', 'ConvertWhenNeeded', 'NearestServerPerViewer', 'FoldersByTag', 'IncludeUsenet', 'IncludeWebDownloads', 'FillTrailers', 'FillPosters', 'FillBackdrops', 'FillLogos'];
 
             var refreshKey = '';
 
