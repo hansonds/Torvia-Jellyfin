@@ -147,6 +147,20 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public bool AllowOwnTorrents { get; set; } = true;
 
+    // ---------------- Missing details (first tab), for every movie and TV library ----------------
+
+    /// <summary>Gets or sets a value indicating whether missing trailers are looked up on TMDB.</summary>
+    public bool FillTrailers { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether missing posters are filled in from TMDB.</summary>
+    public bool FillPosters { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether missing backdrops are filled in from TMDB.</summary>
+    public bool FillBackdrops { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether missing logos are filled in from TMDB.</summary>
+    public bool FillLogos { get; set; }
+
     // ---------------- Live TV (fourth tab) ----------------
 
     /// <summary>Gets or sets the IPTV playlists, in slot order. Only the first 5 are used.</summary>

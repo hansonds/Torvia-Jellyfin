@@ -25,12 +25,14 @@ public sealed class TrailerProvider : ICustomMetadataProvider<Movie>, ICustomMet
     private static long _pausedUntilTicks;
 
     private readonly TmdbClient _tmdb;
+    private readonly MissingImages _images;
     private readonly ILogger<TrailerProvider> _log;
 
     /// <summary>Initializes a new instance of the <see cref="TrailerProvider"/> class.</summary>
-    public TrailerProvider(TmdbClient tmdb, ILogger<TrailerProvider> log)
+    public TrailerProvider(TmdbClient tmdb, MissingImages images, ILogger<TrailerProvider> log)
     {
         _tmdb = tmdb;
+        _images = images;
         _log = log;
     }
 
@@ -50,8 +52,15 @@ public sealed class TrailerProvider : ICustomMetadataProvider<Movie>, ICustomMet
 
     private async Task<ItemUpdateType> FillAsync(BaseItem item, string type, CancellationToken ct)
     {
-        if (item.IsLocked
-            || item.ExtraType.HasValue
+        if (item.IsLocked || item.ExtraType.HasValue)
+        {
+            return ItemUpdateType.None;
+        }
+
+        // Jellyfin fetches images after this step; what is missing then is filled in later.
+        _images.Enqueue(item);
+
+        if (Plugin.Instance?.Configuration.FillTrailers != true
             || item.RemoteTrailers is { Count: > 0 }
             || string.IsNullOrWhiteSpace(Plugin.Instance?.Configuration.TmdbApiKey)
             || DateTime.UtcNow.Ticks < Interlocked.Read(ref _pausedUntilTicks)

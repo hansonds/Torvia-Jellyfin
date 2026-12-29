@@ -176,14 +176,16 @@ even on a small server.
 - 🆓 **Free, and private to your server** — uses your own free Firebase project; nothing goes
   through anyone else. Full details: [Push notifications](#-push-notifications-phoenixa).
 
-### 🎬 Missing trailers
+### 🎬 Missing trailers, posters, backdrops and logos
 - Jellyfin only asks TMDB for trailers in the library's language, so many Malayalam, Tamil, Hindi,
-  Telugu and Kannada titles get none. When a movie or series has a TMDB id and no trailer, Torvia
-  looks in the title's own language, then English, Malayalam, Tamil, Hindi, Telugu and Kannada, and saves it as a
-  normal Jellyfin trailer, so the Trailer button works in every app.
-- Works in **all** your movie and TV libraries, for new titles by itself. For titles you already have:
-  library ⋮ → **Refresh metadata** → *Search for missing metadata*.
-- Existing trailers, locked titles and all other details are left alone. Needs the TMDB API key on the **Search & Add** tab.
+  Telugu and Kannada titles get none. Torvia looks in the title's own language, then English and the
+  Indian languages, and saves it as a normal Jellyfin trailer, so the Trailer button works in every app.
+- Posters, backdrops and logos that are still missing after Jellyfin's own refresh are filled in from
+  TMDB, in any language and size, about half a minute later.
+- Tick what you want under **Missing details** on the first tab. It works in **all** your movie and TV
+  libraries, for new titles by itself. For titles you already have: library ⋮ → **Refresh metadata** →
+  *Search for missing metadata*.
+- What a title already has, locked titles and all other details are left alone. Needs the TMDB API key on the **Search & Add** tab.
 
 ### 📺 Live TV (PHOENIXA)
 - Add up to 5 IPTV playlists (M3U links) on the **Live TV** tab and choose which users get them.
@@ -275,6 +277,7 @@ a restart. To update now: **Catalog → Torvia → pick the newest version → I
 | Nearest TorBox server for each viewer | Each viewer gets the TorBox server closest to them. | on |
 | A folder for each TorBox tag | One library per tag. | on |
 | Include usenet / web downloads | Also list those downloads. | on |
+| Missing details: Trailers / Posters / Backdrops / Logos | Fill in from TMDB what Jellyfin didn't find, in every movie and TV library. | trailers on, the rest off |
 | Name fixes | Fix titles that come out wrong, one per line: `Kaithi.2019 = Kaithi (2019)` | empty |
 
 The page also shows the **bandwidth saved** counter and the last sync result: movies, series,
