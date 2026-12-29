@@ -3,9 +3,7 @@ using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
-using MediaBrowser.Model.Entities;
 using Microsoft.Extensions.Logging;
-using TorviaSearch.Services;
 
 namespace PhoenicxTorBox.Library;
 
@@ -23,14 +21,12 @@ public sealed class TrailerProvider : ICustomMetadataProvider<Movie>, ICustomMet
     // Shared: Jellyfin may create this class more than once.
     private static long _pausedUntilTicks;
 
-    private readonly TmdbClient _tmdb;
     private readonly MissingImages _images;
     private readonly ILogger<TrailerProvider> _log;
 
     /// <summary>Initializes a new instance of the <see cref="TrailerProvider"/> class.</summary>
-    public TrailerProvider(TmdbClient tmdb, MissingImages images, ILogger<TrailerProvider> log)
+    public TrailerProvider(MissingImages images, ILogger<TrailerProvider> log)
     {
-        _tmdb = tmdb;
         _images = images;
         _log = log;
     }
@@ -43,13 +39,13 @@ public sealed class TrailerProvider : ICustomMetadataProvider<Movie>, ICustomMet
 
     /// <inheritdoc />
     public Task<ItemUpdateType> FetchAsync(Movie item, MetadataRefreshOptions options, CancellationToken cancellationToken) =>
-        FillAsync(item, "movie", options, cancellationToken);
+        FillAsync(item, options, cancellationToken);
 
     /// <inheritdoc />
     public Task<ItemUpdateType> FetchAsync(Series item, MetadataRefreshOptions options, CancellationToken cancellationToken) =>
-        FillAsync(item, "tv", options, cancellationToken);
+        FillAsync(item, options, cancellationToken);
 
-    private async Task<ItemUpdateType> FillAsync(BaseItem item, string type, MetadataRefreshOptions options, CancellationToken ct)
+    private async Task<ItemUpdateType> FillAsync(BaseItem item, MetadataRefreshOptions options, CancellationToken ct)
     {
         if (item.IsLocked || item.ExtraType.HasValue)
         {
@@ -61,9 +57,14 @@ public sealed class TrailerProvider : ICustomMetadataProvider<Movie>, ICustomMet
 
         if (Plugin.Instance?.Configuration.FillTrailers != true
             || item.RemoteTrailers is { Count: > 0 }
-            || string.IsNullOrWhiteSpace(Plugin.Instance?.Configuration.TmdbApiKey)
-            || DateTime.UtcNow.Ticks < Interlocked.Read(ref _pausedUntilTicks))
+            || string.IsNullOrWhiteSpace(Plugin.Instance.Configuration.TmdbApiKey))
         {
+            return ItemUpdateType.None;
+        }
+
+        if (DateTime.UtcNow.Ticks < Interlocked.Read(ref _pausedUntilTicks))
+        {
+            _images.EnqueueTrailer(item);
             return ItemUpdateType.None;
         }
 
@@ -71,15 +72,7 @@ public sealed class TrailerProvider : ICustomMetadataProvider<Movie>, ICustomMet
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(Timeout);
-            var id = await _tmdb.FindIdAsync(type, item.GetProviderId(MetadataProvider.Tmdb), item.GetProviderId(MetadataProvider.Imdb), cts.Token).ConfigureAwait(false);
-            if (id is null || await _tmdb.GetTrailerAsync(type, id.Value, cts.Token).ConfigureAwait(false) is not { } trailer)
-            {
-                return ItemUpdateType.None;
-            }
-
-            item.RemoteTrailers = new[] { new MediaUrl { Name = trailer.Name, Url = "https://www.youtube.com/watch?v=" + trailer.Key } };
-            _log.LogInformation("Torvia: trailer added to {Name} ({Language})", item.Name, trailer.Language);
-            return ItemUpdateType.MetadataDownload;
+            return await _images.AddTrailerAsync(item, cts.Token).ConfigureAwait(false) ? ItemUpdateType.MetadataDownload : ItemUpdateType.None;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -87,9 +80,11 @@ public sealed class TrailerProvider : ICustomMetadataProvider<Movie>, ICustomMet
         }
         catch (Exception ex)
         {
-            // TMDB is down, slow or refuses the key: leave it for a while, so a scan isn't held up on every title.
+            // TMDB is down, slow or refuses the key: go on without it for a while, so a scan isn't
+            // held up on every title. The trailers skipped now are looked up in the background.
             Interlocked.Exchange(ref _pausedUntilTicks, (DateTime.UtcNow + Pause).Ticks);
-            _log.LogWarning("Torvia: trailer lookup failed for {Name}, pausing lookups for 2 minutes: {Error}", item.Name, ex.Message);
+            _images.EnqueueTrailer(item);
+            _log.LogWarning("Torvia: TMDB didn't answer for {Name}; trailers are looked up later: {Error}", item.Name, ex.Message);
             return ItemUpdateType.None;
         }
     }
