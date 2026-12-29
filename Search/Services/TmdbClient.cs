@@ -12,6 +12,10 @@ public class TmdbClient
 {
     private const string Base = "https://api.themoviedb.org/3";
     private const string Img = "https://image.tmdb.org/t/p/";
+
+    /// <summary>Where trailers are looked for, after the title's own language.</summary>
+    private static readonly string[] TrailerLanguages = { "en", "ml", "ta", "hi", "te", "kn" };
+
     private readonly IHttpClientFactory _http;
 
     /// <summary>Initializes a new instance of the <see cref="TmdbClient"/> class.</summary>
@@ -159,6 +163,64 @@ public class TmdbClient
         }
     }
 
+    /// <summary>
+    /// Finds a YouTube trailer: in the title's own language, then English and the Indian languages.
+    /// A teaser is used only when none of them has a trailer. Null when there is nothing.
+    /// </summary>
+    public async Task<TrailerInfo?> GetTrailerAsync(string type, int id, CancellationToken ct)
+    {
+        type = type == "tv" ? "tv" : "movie";
+        try
+        {
+            using var doc = await GetAsync($"/{type}/{id}?append_to_response=videos&include_video_language={string.Join(',', TrailerLanguages)}", ct).ConfigureAwait(false);
+            var videos = doc.RootElement.TryGetProperty("videos", out var v) ? ReadVideos(v) : new List<TrailerInfo>();
+            var original = Str(doc.RootElement, "original_language") ?? string.Empty;
+            if (original.Length > 0 && !TrailerLanguages.Contains(original, StringComparer.OrdinalIgnoreCase))
+            {
+                // Another language (Korean, French …): not in the first answer, so ask for it.
+                using var own = await GetAsync($"/{type}/{id}/videos?include_video_language={Uri.EscapeDataString(original)}", ct).ConfigureAwait(false);
+                videos.AddRange(ReadVideos(own.RootElement));
+            }
+
+            var order = TrailerLanguages.Prepend(original).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return new[] { "Trailer", "Teaser" }
+                .SelectMany(kind => order.Select(lang => videos
+                    .Where(x => x.Type == kind && x.Language.Equals(lang, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(x => x.Official)
+                    .ThenByDescending(x => x.Published, StringComparer.Ordinal)
+                    .FirstOrDefault()))
+                .FirstOrDefault(x => x != null);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    private static List<TrailerInfo> ReadVideos(JsonElement videos)
+    {
+        var list = new List<TrailerInfo>();
+        if (videos.TryGetProperty("results", out var results) && results.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var e in results.EnumerateArray())
+            {
+                // The key goes into a link: only what a YouTube id can hold.
+                if (Str(e, "site") == "YouTube" && Str(e, "key") is { } key && Regex.IsMatch(key, "^[A-Za-z0-9_-]{6,20}$"))
+                {
+                    list.Add(new TrailerInfo(
+                        key,
+                        Str(e, "name") ?? "Trailer",
+                        Str(e, "type") ?? string.Empty,
+                        Str(e, "iso_639_1") ?? string.Empty,
+                        e.TryGetProperty("official", out var o) && o.ValueKind == JsonValueKind.True,
+                        Str(e, "published_at") ?? string.Empty));
+                }
+            }
+        }
+
+        return list;
+    }
+
     private async Task<TitleResult?> GetBasicAsync(string type, int id, CancellationToken ct)
     {
         try
@@ -229,3 +291,6 @@ public class TmdbClient
         return await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
     }
 }
+
+/// <summary>One YouTube video of a title on TMDB.</summary>
+public sealed record TrailerInfo(string Key, string Name, string Type, string Language, bool Official, string Published);
