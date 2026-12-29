@@ -25,6 +25,17 @@ and streams them <b>directly from TorBox to your Jellyfin apps</b>, with no load
 
 ---
 
+## 🆕 What's new
+
+- **Missing trailers, posters, backdrops and logos** are filled in from TMDB, in every movie and TV library (3.0).
+- **Indian titles can use the best rated picture** in any language instead of an English one (3.0.1).
+- **Live TV:** give chosen users up to 5 IPTV playlists in PHOENIXA (2.0.0.6).
+- **Real versions:** 4K, 1080p, HDR and 10-bit copies of a movie show as one title with a version choice (1.22 – 2.0).
+- **Resume after a long pause** works: apps always get a fresh TorBox link (2.0.0.4).
+- Version numbers now have three parts (3.0.0 and later). All versions: [Releases](https://github.com/hansonds/Torvia-Jellyfin/releases).
+
+---
+
 ## ✨ Why Torvia
 
 Normally, to watch your TorBox downloads in Jellyfin, the server has to **download the video and
@@ -52,10 +63,13 @@ even on a small server.
 ## 📸 Screenshots
 
 <p align="center"><b>Library &amp; playback</b><br>
-<img src="screenshots/settings-library.png" alt="Torvia settings: bandwidth saved, library counts, last sync, library folders and settings" width="820"></p>
+<img src="screenshots/settings-library.png" alt="Torvia settings: bandwidth saved, last sync, library folders, playback and missing details" width="820"></p>
 
 <p align="center"><b>Search &amp; Add</b><br>
 <img src="screenshots/settings-search.png" alt="Torvia settings: Search &amp; Add status, keys, tags, allowed users and recent adds" width="820"></p>
+
+<p align="center"><b>Live TV</b><br>
+<img src="screenshots/settings-live.png" alt="Torvia settings: up to five IPTV playlists and the users who get them" width="820"></p>
 
 <p align="center"><sub>Shown with sample data.</sub></p>
 
@@ -95,15 +109,10 @@ even on a small server.
   each named by what makes it different: `2160p DV HDR10 HEVC WEB-DL`, `1080p 10bit HEVC Mal`,
   `1080p H.264 BluRay` (resolution, HDR / Dolby Vision or 10-bit, codec, source, languages; the
   size is added when two would look the same). The largest file is the default.
-  Movies added by **magnet link or .torrent file** are read with Jellyfin's own ffprobe (only the
-  first few MB, once per file), so their labels come from the video itself, not the name — even a
-  single file is named this way, e.g. `Scene (2026) - 1080p 10bit HEVC Mal`. Movies added with
-  **Search & Add** are also named with their details from the first add, even as a single file
-  (from the release name), e.g. `Hush (2016) [tmdbid-376570] - 1080p WEB-DL`.
-  Since 1.24 the library lives in `/config/torvia`, not inside Jellyfin's data folder
-  (`/config/data/phoenicx-torbox`): Jellyfin 12 drops the extra versions of movies kept inside its
-  data folder. Servers on the old folder are moved automatically a minute after Jellyfin starts,
-  and their Jellyfin libraries are pointed at the new place (then rescanned once).
+  New movies added with **Search & Add** are named with these details from the start, even as a single file, e.g.
+  `Hush (2016) [tmdbid-376570] - 1080p WEB-DL`. Movies added by **magnet link or .torrent file**
+  are read with Jellyfin's own ffprobe (only the first few MB, once per file), so their label comes
+  from the video itself, e.g. `Scene (2026) [tmdbid-123456] - 1080p 10bit HEVC Mal`. For episodes, the largest file is used.
 - 💬 **Subtitles** — subtitles inside the video work as usual; separate subtitle files from the
   download (`.srt`, `.ass`, `.ssa`, `.vtt`, `.sub`, `.smi`) are added next to the movie with their
   language (`.en`, `.ta`, `.hi`, …, forced and SDH too) so they appear in every app.
@@ -112,11 +121,10 @@ even on a small server.
 - ⚡ **Direct from TorBox** — the app streams from TorBox's servers, not through yours.
 - 👥 **Watch history per user** — watched status, resume points and *Continue Watching* are kept
   on your Jellyfin server for every user, like any other movie.
-- 🔑 **Fresh link every play** — TorBox links expire; Torvia gets a new one each time, so nothing
-  ever goes stale.
-- 📱 **Works with Jellyfin apps** — Jellyfin web and Jellyfin Media Player get the TorBox link
-  directly; other apps (Android, Android TV, iPhone, Kodi, …) ask the server as usual and are
-  instantly redirected to TorBox.
+- 🔑 **Fresh link every time** — TorBox links expire after some hours. Apps get Torvia's own play
+  link, which leads to a fresh TorBox link each time it's opened, so you can also resume after a long pause.
+- 📱 **Works with Jellyfin apps** — web, desktop, Android, Android TV, iPhone, Kodi, …: the app opens
+  the title as usual and is instantly redirected to TorBox.
 - ⬇️ **Downloads for offline viewing** — the *Download* button in apps gives the real video from
   TorBox.
 - 🌍 **Nearest TorBox server for each viewer** — TorBox picks its server by who asks for the link.
@@ -159,13 +167,11 @@ even on a small server.
   searched together and the results joined; if one is down, the other still answers.
 - 📱 **Apps can use it too** — e.g. PHOENIXA's *Search & Add* button. API: [SEARCH-API.md](SEARCH-API.md).
 - ⚙️ **Own settings tab** — *Search & Add* tab on the plugin page: TMDB API key, Torrentio addresses,
-  users, daily limit, tags, options. The **TorBox key is shared** with the Torvia tab, and the web
-  page link uses the **Public server address** from the Torvia tab when it's set.
+  users, daily limit, tags, options. The **TorBox key** and the **Public server address** come from
+  the *Library & playback* tab.
 - 🌐 **Torrentio note** — releases are looked up on Torrentio, which blocks many cloud / VPS
   servers. If searches fail with "Torrentio refused this server", run the server's traffic through
   a proxy (e.g. Cloudflare WARP) or use a self-hosted Torrentio address.
-- ♻️ **Moving from the old separate "Torvia Search" plugin?** Its settings are copied over
-  automatically on first start. Install Torvia, restart, then uninstall the old plugin.
 
 ### 🔔 Push notifications & messages (PHOENIXA)
 - 📲 **"New on PHOENIXA" on phones** — the moment a new movie, series or episode appears in
@@ -176,22 +182,24 @@ even on a small server.
 - 🆓 **Free, and private to your server** — uses your own free Firebase project; nothing goes
   through anyone else. Full details: [Push notifications](#-push-notifications-phoenixa).
 
-### 🎬 Missing trailers, posters, backdrops and logos
-- Jellyfin only asks TMDB for trailers in the library's language, so many Malayalam, Tamil, Hindi,
-  Telugu and Kannada titles get none. Torvia looks in the title's own language, then English and the
-  Indian languages, and saves it as a normal Jellyfin trailer, so the Trailer button works in every app.
-- Posters, backdrops and logos that are still missing after Jellyfin's own refresh are filled in from
-  TMDB, in any language and size, about half a minute later. The library's language and English come
-  first; within a language, the picture most people like (rating and number of votes together).
-- **Indian titles: best rated picture in any language** — for movies and series made in Malayalam,
-  Tamil, Hindi, Telugu or Kannada, the best rated poster, backdrop and logo is used (of the kinds you ticked), even if
-  Jellyfin picked an English one. New titles get it by themselves; for titles you already have, tick
-  *Replace existing images* when refreshing. Picture files you put next to the video are kept.
-- This doesn't depend on the metadata or image downloaders ticked in the Jellyfin library. The title only needs a TMDB or IMDb id.
-- Tick what you want under **Missing details** on the first tab. It works in **all** your movie and TV
-  libraries, for new titles by itself. For titles you already have: library ⋮ → **Refresh metadata** →
-  *Search for missing metadata*.
-- What a title already has, locked titles and all other details are left alone. Needs the TMDB API key on the **Search & Add** tab.
+### 🧩 Missing trailers, posters, backdrops and logos
+- 🎬 **Trailers** — Jellyfin asks TMDB for trailers in the library's language only, so many
+  Malayalam, Tamil, Hindi, Telugu and Kannada titles get none. Torvia looks in the title's own
+  language, then English, then the Indian languages, and saves it as a normal Jellyfin trailer, so the
+  *Trailer* button works in every app. A teaser is used only when there is no trailer.
+- 🖼️ **Posters, backdrops and logos** — what is still missing after Jellyfin's own refresh is filled in
+  from TMDB, in any language and size. English (or your library's language) comes first; within a
+  language, the picture most people like (rating and number of votes together).
+- 🇮🇳 **Indian titles: best rated picture in any language** — movies and series made in Malayalam,
+  Tamil, Hindi, Telugu or Kannada get TMDB's best rated picture, even if Jellyfin picked an English one.
+- 📚 **All your movie and TV libraries**, not only TorBox titles, and whichever metadata downloaders the
+  library uses. The title only needs a TMDB or IMDb id.
+- 🔒 **Careful** — trailers you already have, locked titles, your own picture files next to the video, and all other
+  details are left alone. When a title is removed, its pictures go too.
+- 🚦 **No slower scans** — pictures are fetched in the background about half a minute after the
+  refresh, and if TMDB doesn't answer, Torvia tries again later.
+
+How to use it: [Fill in missing trailers and pictures](#6-fill-in-missing-trailers-and-pictures-optional).
 
 ### 📺 Live TV (PHOENIXA)
 - Add up to 5 IPTV playlists (M3U links) on the **Live TV** tab and choose which users get them.
@@ -206,15 +214,15 @@ even on a small server.
   kept as it is. A big clean-up on TorBox is only applied when it's still the same 6 hours later.
 - 🚦 **Gentle on TorBox** — link requests are limited and reused for a short time, so even big
   library scans don't flood TorBox.
-- 🗂️ **Your other libraries are untouched** — local, OneDrive, NAS, WebDAV movies play exactly as
-  before.
+- 🗂️ **Your other files are untouched** — local, OneDrive, NAS, WebDAV movies play exactly as
+  before. Only *Missing details* adds trailers and pictures to them, and you can untick it.
 
 ---
 
 ## 📦 Installation
 
-**You need:** Jellyfin **12.x** and a **TorBox** account with its API key. For Torvia Search, also a
-free **TMDB API key**.
+**You need:** Jellyfin **12.x** and a **TorBox** account with its API key. For Search & Add and for
+missing trailers and pictures, also a free **TMDB API key**.
 
 ### 1. Add the repository
 Jellyfin **Dashboard → Plugins → Repositories → +**
@@ -229,9 +237,9 @@ Jellyfin **Dashboard → Plugins → Repositories → +**
 
 ### 3. Set it up
 **Dashboard → Torvia**
-1. Paste your **TorBox API key** (torbox.app → Settings → API key) and click **Save**.
-2. Click **Test API key** — it should say *Connected as …*.
-3. Click **Sync now**.
+1. Paste your **TorBox API key** (torbox.app → Settings → API key) and press **Save settings**.
+2. Press **Test key** — it should say *Connected*. (Save first: the test uses the saved key.)
+3. Press **Sync now**.
 
 ### 4. Add the libraries
 Reopen the Torvia page — it shows the folders to add. In
@@ -247,19 +255,38 @@ That's it. Jellyfin scans the libraries and your TorBox movies appear with poste
 
 > **Docker:** the folders are inside Jellyfin's own `/config` folder, so nothing in your Docker
 > setup has to change.
+>
+> **Coming from a version before 1.24?** The library moves by itself from
+> `/config/data/phoenicx-torbox` to `/config/torvia` a minute after Jellyfin starts, and your Jellyfin
+> libraries are pointed at the new place and rescanned once. (Jellyfin 12 drops the extra versions of movies
+> kept inside its data folder.)
 
-### 5. Turn on Torvia Search (optional)
+### 5. Turn on Search & Add (optional)
 For **Search & Add** (search any movie or show and add it to TorBox):
 1. Get a free **TMDB API key**: create an account at [themoviedb.org](https://www.themoviedb.org),
    then **Settings → API** → request a key. The *API Key* (v3) or the *API Read Access Token* (v4)
    both work.
-2. **Dashboard → Torvia → Torvia Search** tab → paste it into **TMDB API key**.
+2. **Dashboard → Torvia → Search & Add** tab → paste it into **TMDB API key**.
 3. Choose **who can use it** (every user, or tick users — admins always can), the **daily limit**,
    and the **tags** to offer (use the same tags as your Torvia tag folders, e.g. `movies,tv-shows`).
-4. Click **Save**. The status box should say **✅ Ready** and shows the web page link
+4. Press **Save settings**. The status box should say **Ready** and shows the web page link
    (`https://your-server/TorviaSearch/Web`) to give to your users.
 
-The TorBox key is taken from the Torvia tab — no need to enter it again.
+The TorBox key is taken from the *Library & playback* tab — no need to enter it again.
+
+### 6. Fill in missing trailers and pictures (optional)
+1. Put your **TMDB API key** on the **Search & Add** tab (see step 5; you don't have to let anyone use Search & Add).
+2. On the **Library & playback** tab, under **Missing details**, tick what you want: **Trailers** (already
+   on), **Posters**, **Backdrops**, **Logos**. Press **Save settings**.
+3. **New titles** are done by themselves. For **titles you already have**: open the library's ⋮ menu →
+   **Refresh metadata** → **Search for missing metadata**. A normal library scan is not enough.
+4. To give **Indian titles** you already have the best rated pictures too, also tick **Replace existing
+   images** in that window. Careful: Jellyfin then replaces *all* pictures of the titles you refresh,
+   also ones you chose by hand. Try it on one movie first.
+
+### 7. Live TV in PHOENIXA (optional)
+On the **Live TV** tab enter a name and an M3U link, press **Check**, switch it **On**, tick the users who get
+it (yourself too, admins aren't included automatically) and press **Save settings**.
 
 ### Updating
 New versions install themselves overnight (Jellyfin's *Update Plugins* task) and take effect after
@@ -269,6 +296,8 @@ a restart. To update now: **Catalog → Torvia → pick the newest version → I
 
 ## ⚙️ Settings
 
+### Library & playback tab
+
 | Setting | What it does | Default |
 |---|---|---|
 | **TorBox API key** | The only required setting. | — |
@@ -276,6 +305,7 @@ a restart. To update now: **Catalog → Torvia → pick the newest version → I
 | Your time zone | For the Search daily limit and the monthly bandwidth counter (e.g. `Asia/Kolkata`). | the server's clock |
 | Library folder | Where the library files go. | `torvia` next to Jellyfin's data folder (`/config/torvia` in Docker) |
 | Sync interval | How often TorBox is checked. | every 3 hours |
+| Sync now | Checks TorBox straight away. | - |
 | Copy refresh link | A private link that starts a sync when opened in any browser, without signing in. Handy as a phone bookmark. | - |
 | Play straight from TorBox | Apps stream from TorBox directly. | on |
 | Convert when an app can't play the file | If Jellyfin finds the app can't play a file's format, it converts it (through your server) instead of the app loading forever. Off = always send the file straight from TorBox. | on for new installs |
@@ -283,7 +313,7 @@ a restart. To update now: **Catalog → Torvia → pick the newest version → I
 | Nearest TorBox server for each viewer | Each viewer gets the TorBox server closest to them. | on |
 | A folder for each TorBox tag | One library per tag. | on |
 | Include usenet / web downloads | Also list those downloads. | on |
-| Missing details: Trailers / Posters / Backdrops / Logos | Fill in from TMDB what Jellyfin didn't find, in every movie and TV library. | trailers on, the rest off |
+| Missing details: Trailers / Posters / Backdrops / Logos | Fill in from TMDB what Jellyfin didn't find, in every movie and TV library. Needs the TMDB API key. | trailers on, the rest off |
 | Indian titles: best rated picture in any language | For the pictures ticked above: Malayalam, Tamil, Hindi, Telugu and Kannada titles get TMDB's best rated one instead of an English one. | on |
 | Name fixes | Fix titles that come out wrong, one per line: `Kaithi.2019 = Kaithi (2019)` | empty |
 
@@ -295,14 +325,14 @@ be read.
 
 | Setting | What it does | Default |
 |---|---|---|
-| **TMDB API key** | Needed for searching (themoviedb.org → Settings → API; v3 key or v4 token). | — |
+| **TMDB API key** | Needed for searching and for *Missing details* (themoviedb.org → Settings → API; v3 key or v4 token). | — |
 | Torrentio address | Where cached releases are looked up; a configured Torrentio link works too. | `https://torrentio.strem.fun` |
 | Second address (optional) | A second Torrentio-style address, searched at the same time; results are joined. For example a Torrentio link set up for other languages or sites. | empty |
 | Every user on this server | Let all users use Search & Add. | off |
 | User list | Tick the users who may use it (admins always can). | — |
 | Adds per user per day | Daily limit for non-admins (0 = no limit). | 10 |
 | Tags / default movie tag / default TV tag | Tags users can pick when adding — use the same tags as your Torvia tag folders. | `movies,tv-shows` |
-| Give a direct stream link after adding | For apps using the API (e.g. PHOENIXA): they can offer *Play now* before Jellyfin has the title. The web page doesn't show it. | on |
+| Stream link for apps after adding | For apps using the API (e.g. PHOENIXA): they can offer *Play now* before Jellyfin has the title. The web page doesn't show it. | on |
 | Show CAM/TS releases | Marked ⚠️ and listed last. | on |
 | Users can add their own magnet link or torrent file | The "Add a link" tab. Uncached links make TorBox download them (uses a download slot). Admins always can. | on |
 
@@ -483,7 +513,8 @@ Push messages are **data-only** (the app builds the notification): `type` (`new_
 
 | App | Direct from TorBox |
 |---|---|
-| Jellyfin web (browser), Jellyfin Media Player / Desktop | ✔ gets the TorBox link |
+| Jellyfin web (browser), Jellyfin Media Player / Desktop | ✔ redirected to TorBox |
+| PHOENIXA (Android, Android TV, Fire TV) | ✔ redirected to TorBox |
 | Jellyfin Android, Android TV, Findroid, Wholphin | ✔ redirected to TorBox |
 | iPhone / iPad: Streamyfin, Swiftfin, Infuse | ✔ redirected to TorBox |
 | Kodi (JellyCon) | ✔ redirected to TorBox |
@@ -530,7 +561,7 @@ newest version → restart.
 
 **Do I need PHOENIXA?**
 No. Torvia works with every Jellyfin app. PHOENIXA adds Search & Add inside the app, push
-notifications and your own messages on phones and TVs.
+notifications, your own messages on phones and TVs, and Live TV.
 
 **Do other server owners use my Firebase project for notifications?**
 No. Each server owner makes their own free project (see [Push notifications](#-push-notifications-phoenixa));
@@ -538,7 +569,21 @@ your key never leaves your server.
 
 **What happens when Jellyfin updates?**
 Small updates: nothing, it keeps working. A new major Jellyfin version may need a new Torvia
-version — your libraries and watch history stay in the meantime.
+version — your libraries and watch history stay in the meantime. Torvia is built every week against
+Jellyfin's development version (the coming Jellyfin 13), so changes that break it are noticed early.
+
+**Which picture does Torvia choose from TMDB?**
+For Indian titles, the best rated one in Malayalam, Tamil, Hindi, Telugu, Kannada, English or without text (when
+*best rated picture* is on). For all others: your library's language, English, without text, the title's own
+language, then the rest. Backdrops without text come first. "Best rated" counts the number of votes too, so one single 10
+doesn't beat a picture many people like.
+
+**Do the pictures fill up my disk?**
+No. They are kept where Jellyfin keeps its own pictures, a new one replaces the old one, and they are deleted
+with the title.
+
+**Does it work if my library doesn't use TMDB?**
+Yes, *Missing details* asks TMDB itself. The title only needs a TMDB or IMDb id.
 
 ---
 
@@ -559,7 +604,7 @@ see from the server.
 | Check playback fails at **Server opens the TorBox link** | The server can't reach TorBox's video servers (DNS filter, firewall, VPN or proxy on the server). | Allow the server to reach `torbox.app` and its video servers. |
 | All green, and it only fails on **one device** | That device can't reach TorBox. The video comes straight from TorBox, not from your server. | Turn off the VPN, ad blocker or DNS filter (Pi-hole, AdGuard, NextDNS) on that device or allow TorBox, and try another network. |
 | It fails only **away from home**, behind a reverse proxy | The app was given an address it can't open from outside. | Put the address you use to open Jellyfin (for example `https://jellyfin.example.com`) in **Public server address**, save, and press **Sync now**. |
-| It plays, but stops after a long **pause** | The TorBox link ran out while paused. | Stop and press play again; it resumes where you were. |
+| It plays, but stops or jumps to the next episode after a long **pause** | Before 2.0.0.4 some apps kept a TorBox link that had run out. | Update Torvia. If it still happens, stop and press play again; it resumes where you were. |
 | Slow or stuttering for a viewer far away | They get a TorBox server far from them. | Turn on **Nearest TorBox server for each viewer**, with the CDN setting on *Auto* in your TorBox account. |
 
 To see what an app is doing, start the title and open **Dashboard** in another tab: the session
@@ -585,6 +630,26 @@ shows *Direct playing* (straight from TorBox) or *Transcoding* (converted on you
 - **Torrentio blocked**: some hosting providers are blocked by Torrentio. The error says so; set
   a different Torrentio address on the Search & Add tab.
 
+### No trailer, poster, backdrop or logo
+
+- **Is it ticked** under *Missing details*, and is the **TMDB API key** set on the Search & Add tab?
+- **Did you refresh?** For titles you already had, use **Refresh metadata → Search for missing metadata**.
+  Pictures come about half a minute after the refresh.
+- **Does TMDB have one?** Open the title on themoviedb.org and look under *Media*. If it's not there, you can add it
+  with a free TMDB account, then refresh the title again.
+- **Is the title locked**, or does it have neither a TMDB nor an IMDb id? Torvia skips those. Use *Identify* to give it one.
+- **TMDB was slow?** The log says `TMDB didn't answer`; Torvia tries again by itself.
+
+### "Test key" shows an error
+
+The message comes from TorBox. Copy the key again from torbox.app → Settings, press **Save settings** first, then
+**Test key**. If it still fails, check that the key works elsewhere and whether your server uses a VPN or proxy.
+
+### Live TV doesn't show in PHOENIXA
+
+The playlist must be switched **On** and the user ticked (admins too). Press **Check** to see whether the server can
+read the link, and update PHOENIXA.
+
 ### Still stuck?
 
 Open an issue with: your Jellyfin and Torvia versions, how Jellyfin runs (Docker, Windows, NAS),
@@ -597,11 +662,10 @@ Jellyfin log (Dashboard → Logs) from when you pressed play.
 
 For every movie and episode Torvia writes a tiny `.strm` file (a link instead of a video), e.g.
 `Movies/Dune (2021)/Dune (2021).strm`, holding a signed link to your own server:
-`https://your-jellyfin-server/PhoenicxTorBox/Play/t/123/4?sig=…`
+`http://127.0.0.1:8096/PhoenicxTorBox/Play/t/123/4?sig=…` (apps get your server's public address instead)
 
 Jellyfin treats these as normal library items. When an app presses play, Torvia asks TorBox for a
-fresh download link and hands it to the app (or redirects the app's normal stream request to it),
-so the app streams the file straight from TorBox.
+fresh download link and redirects the app to it, so the app streams the file straight from TorBox.
 
 ---
 

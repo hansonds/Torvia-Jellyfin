@@ -1,4 +1,7 @@
-# Torvia Search API (for PHOENIXA and other apps)
+# Torvia API (for PHOENIXA and other apps)
+
+Search & Add is below, [Live TV](#live-tv-api-torvialive) at the end. Push notifications: [README](README.md#api-for-apps).
+Trailers and pictures filled in by Torvia are normal Jellyfin data (`RemoteTrailers`, images); apps need nothing special.
 
 All calls go to the Jellyfin server (e.g. `https://jellyfin.example.com`) with the signed-in user's
 normal Jellyfin token, the same way the app already calls Jellyfin:
@@ -17,16 +20,17 @@ Authorization: MediaBrowser Client="PHOENIXA", Device="…", DeviceId="…", Ver
 
 ```json
 {
-  "installed": true, "version": "1.0.0.0",
+  "installed": true, "version": "3.0.2", "userName": "alex",
   "allowed": true, "ready": true, "enabled": true, "isAdmin": false,
   "torviaInstalled": true,
   "tags": ["movies", "tv-shows"], "movieTag": "movies", "tvTag": "tv-shows",
   "remainingToday": 9, "dailyLimit": 10,
-  "buttonLabel": "Search & Add"
+  "buttonLabel": "Search & Add", "ownTorrents": true
 }
 ```
 
 Show the button only when `enabled` is true. `remainingToday` is `null` when there is no limit.
+`version` has three parts since 3.0.0 (four before): compare it number by number, not as text. `ownTorrents`: offer AddOwn (5b).
 
 ## 2. `GET /TorviaSearch/Search?query=…`
 
@@ -152,7 +156,7 @@ Poll every ~10 s after an add (for up to ~3 minutes). **404** until Torvia has s
 ## 7. `GET /TorviaSearch/Adds` — "My adds"
 
 Titles the signed-in user added (newest first). Admins add `?all=true` to get everyone's, and
-optionally `&user=<userId>` for one user.
+optionally `&user=<userId>` for one user. `&limit=10` returns only the newest 10.
 
 ```json
 {
@@ -163,7 +167,7 @@ optionally `&user=<userId>` for one user.
     "type": "tv", "tmdbId": 1234, "title": "Paatal Lok", "year": 2025, "poster": "https://…",
     "season": 2, "episode": 5, "label": "S02E05", "quality": "WEB-DL · 1080p", "size": "2.3 GB",
     "tag": "tv-shows", "name": "name in TorBox", "release": "release name",
-    "alreadyInTorBox": false, "canRemove": true,
+    "alreadyInTorBox": false, "canRemove": true, "downloadPercent": null,
     "jellyfinItemId": "…"   // null until Torvia has synced it
   } ]
 }
