@@ -176,6 +176,15 @@ even on a small server.
 - 🆓 **Free, and private to your server** — uses your own free Firebase project; nothing goes
   through anyone else. Full details: [Push notifications](#-push-notifications-phoenixa).
 
+### 🎬 Missing trailers
+- Jellyfin only asks TMDB for trailers in the library's language, so many Malayalam, Tamil, Hindi,
+  Telugu and Kannada titles get none. When a movie or series has a TMDB id and no trailer, Torvia
+  looks in the title's own language, then English, Malayalam, Tamil, Hindi, Telugu and Kannada, and saves it as a
+  normal Jellyfin trailer, so the Trailer button works in every app.
+- Works in **all** your movie and TV libraries, for new titles by itself. For titles you already have:
+  library ⋮ → **Refresh metadata** → *Search for missing metadata*.
+- Existing trailers, locked titles and all other details are left alone. Needs the TMDB API key on the **Search & Add** tab.
+
 ### 📺 Live TV (PHOENIXA)
 - Add up to 5 IPTV playlists (M3U links) on the **Live TV** tab and choose which users get them.
   PHOENIXA shows them to those users by itself.
