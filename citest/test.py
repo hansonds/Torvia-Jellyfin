@@ -80,7 +80,7 @@ tr=lambda x:[t['Url'].split('v=')[1] for t in x.get('RemoteTrailers') or []]
 print('libs',lib('Movies','movies','/media/movies'),lib('TV','tvshows','/media/tv')); scan(); print(req('POST','/Library/Refresh')[0]); scan(); I=items(); print(req('GET',f'/Items?userId={uid}&recursive=true&fields=ProviderIds,Path')[1].get('TotalRecordCount'),os.listdir('/tmp/jf/media')); print({k:tr(v) for k,v in I.items()})
 ok('all found, none has a trailer yet',len(I)==10 and all(not tr(v) for k,v in I.items() if k!=108),I.keys()); ok('no key: no lookups',not mine)
 x=req('GET',f"/Users/{uid}/Items/{I[107]['Id']}")[1]; x['LockData']=True; print('lock',req('POST',f"/Items/{I[107]['Id']}",x)[0])
-before=items(); key('0'*32)
+x=req('GET',f"/Users/{uid}/Items/{I[108]['Id']}")[1]; x['RemoteTrailers']=[{'Url':'https://www.youtube.com/watch?v=myown_00001','Name':'Mine'}]; print('set',req('POST',f"/Items/{I[108]['Id']}",x)[0]); before=items(); ok('own trailer is set before',tr(before[108])==['myown_00001'],tr(before[108])); key('0'*32)
 # whole library: Refresh metadata -> Search for missing metadata
 for v in req('GET','/Library/VirtualFolders')[1]: refresh(v['ItemId'],'recursive=true&metadataRefreshMode=FullRefresh&imageRefreshMode=FullRefresh')
 time.sleep(25); scan(); I=items(); got={k:tr(v) for k,v in I.items()}; print(got)
