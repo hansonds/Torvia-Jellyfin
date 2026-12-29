@@ -57,7 +57,7 @@ def movie(i,nfo=None):
     p=f'/tmp/jf/media/movies/Film{i} (2026) [tmdbid-{i}]'; os.makedirs(p,exist_ok=True); open(f'{p}/Film{i} (2026) [tmdbid-{i}].strm','w').write('http://127.0.0.1:1/x.mkv')
     if nfo: open(f'{p}/movie.nfo','w').write(nfo)
 for i in (1179380,101,102,103,104,105,106,107): movie(i)
-movie(108,'<movie><title>Has Own</title><tmdbid>108</tmdbid><trailer>https://www.youtube.com/watch?v=myown_00001</trailer></movie>')
+movie(108,'<movie><title>Has Own</title><tmdbid>108</tmdbid><trailer>plugin://plugin.video.youtube/play/?video_id=myown_00001</trailer></movie>')
 p='/tmp/jf/media/tv/Show (2026) [tmdbid-201]/Season 01'; os.makedirs(p); open(p+'/Show S01E01.strm','w').write('http://127.0.0.1:1/y.mkv')
 os.system('chmod -R a+rwX /tmp/jf/media')
 def lib(n,t,path): return req('POST',f'/Library/VirtualFolders?name={n}&collectionType={t}&refreshLibrary=true',{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':path}],'PreferredMetadataLanguage':'en','MetadataCountryCode':'US'}})[0]
@@ -80,7 +80,7 @@ tr=lambda x:[t['Url'].split('v=')[1] for t in x.get('RemoteTrailers') or []]
 print('libs',lib('Movies','movies','/media/movies'),lib('TV','tvshows','/media/tv')); scan(); print(req('POST','/Library/Refresh')[0]); scan(); I=items(); print(req('GET',f'/Items?userId={uid}&recursive=true&fields=ProviderIds,Path')[1].get('TotalRecordCount'),os.listdir('/tmp/jf/media')); print({k:tr(v) for k,v in I.items()})
 ok('all found, none has a trailer yet',len(I)==10 and all(not tr(v) for k,v in I.items() if k!=108),I.keys()); ok('no key: no lookups',not mine)
 x=req('GET',f"/Users/{uid}/Items/{I[107]['Id']}")[1]; x['LockData']=True; print('lock',req('POST',f"/Items/{I[107]['Id']}",x)[0])
-x=req('GET',f"/Users/{uid}/Items/{I[108]['Id']}")[1]; x['RemoteTrailers']=[{'Url':'https://www.youtube.com/watch?v=myown_00001','Name':'Mine'}]; print('set',req('POST',f"/Items/{I[108]['Id']}",x)[0]); before=items(); ok('own trailer is set before',tr(before[108])==['myown_00001'],tr(before[108])); key('0'*32)
+before=items(); ok('own trailer is set before',tr(before[108])==['myown_00001'],tr(before[108])); key('0'*32)
 # whole library: Refresh metadata -> Search for missing metadata
 for v in req('GET','/Library/VirtualFolders')[1]: refresh(v['ItemId'],'recursive=true&metadataRefreshMode=FullRefresh&imageRefreshMode=FullRefresh')
 time.sleep(25); scan(); I=items(); got={k:tr(v) for k,v in I.items()}; print(got)
