@@ -20,7 +20,7 @@ Authorization: MediaBrowser Client="PHOENIXA", Device="…", DeviceId="…", Ver
 
 ```json
 {
-  "installed": true, "version": "3.0.2", "userName": "alex",
+  "installed": true, "version": "3.0.3", "userName": "alex",
   "allowed": true, "ready": true, "enabled": true, "isAdmin": false,
   "torviaInstalled": true,
   "tags": ["movies", "tv-shows"], "movieTag": "movies", "tvTag": "tv-shows",

@@ -28,7 +28,7 @@ and streams them <b>directly from TorBox to your Jellyfin apps</b>, with no load
 ## 🆕 What's new
 
 - **Missing trailers, posters, backdrops and logos** are filled in from TMDB, in every movie and TV library (3.0).
-- **Indian titles can use the best rated picture** in any language instead of an English one (3.0.1).
+- **Indian movies and series can use the best rated picture** in any language instead of an English one (3.0.1).
 - **Live TV:** give chosen users up to 5 IPTV playlists in PHOENIXA (2.0.0.6).
 - **Real versions:** 4K, 1080p, HDR and 10-bit copies of a movie show as one title with a version choice (1.22 – 2.0).
 - **Resume after a long pause** works: apps always get a fresh TorBox link (2.0.0.4).
@@ -184,13 +184,13 @@ even on a small server.
 
 ### 🧩 Missing trailers, posters, backdrops and logos
 - 🎬 **Trailers** — Jellyfin asks TMDB for trailers in the library's language only, so many
-  Malayalam, Tamil, Hindi, Telugu and Kannada titles get none. Torvia looks in the title's own
+  Malayalam, Tamil, Hindi, Telugu and Kannada movies and series get none. Torvia looks in the title's own
   language, then English, then the Indian languages, and saves it as a normal Jellyfin trailer, so the
   *Trailer* button works in every app. A teaser is used only when there is no trailer.
 - 🖼️ **Posters, backdrops and logos** — what is still missing after Jellyfin's own refresh is filled in
   from TMDB, in any language and size. English (or your library's language) comes first; within a
   language, the picture most people like (rating and number of votes together).
-- 🇮🇳 **Indian titles: best rated picture in any language** — movies and series made in Malayalam,
+- 🇮🇳 **Indian movies and series: best rated picture in any language** — those made in Malayalam,
   Tamil, Hindi, Telugu or Kannada get TMDB's best rated picture, even if Jellyfin picked an English one.
 - 📚 **All your movie and TV libraries**, not only TorBox titles, and whichever metadata downloaders the
   library uses. The title only needs a TMDB or IMDb id.
@@ -280,7 +280,7 @@ The TorBox key is taken from the *Library & playback* tab — no need to enter i
    on), **Posters**, **Backdrops**, **Logos**. Press **Save settings**.
 3. **New titles** are done by themselves. For **titles you already have**: open the library's ⋮ menu →
    **Refresh metadata** → **Search for missing metadata**. A normal library scan is not enough.
-4. To give **Indian titles** you already have the best rated pictures too, also tick **Replace existing
+4. To give **Indian movies and series** you already have the best rated pictures too, also tick **Replace existing
    images** in that window. Careful: Jellyfin then replaces *all* pictures of the titles you refresh,
    also ones you chose by hand. Try it on one movie first.
 
@@ -314,7 +314,7 @@ a restart. To update now: **Catalog → Torvia → pick the newest version → I
 | A folder for each TorBox tag | One library per tag. | on |
 | Include usenet / web downloads | Also list those downloads. | on |
 | Missing details: Trailers / Posters / Backdrops / Logos | Fill in from TMDB what Jellyfin didn't find, in every movie and TV library. Needs the TMDB API key. | trailers on, the rest off |
-| Indian titles: best rated picture in any language | For the pictures ticked above: Malayalam, Tamil, Hindi, Telugu and Kannada titles get TMDB's best rated one instead of an English one. | on |
+| Indian movies and series: best rated picture in any language | For the pictures ticked above: Malayalam, Tamil, Hindi, Telugu and Kannada movies and series get TMDB's best rated one instead of an English one. | on |
 | Name fixes | Fix titles that come out wrong, one per line: `Kaithi.2019 = Kaithi (2019)` | empty |
 
 The page also shows the **bandwidth saved** counter and the last sync result: movies, series,
@@ -573,7 +573,7 @@ version — your libraries and watch history stay in the meantime. Torvia is bui
 Jellyfin's development version (the coming Jellyfin 13), so changes that break it are noticed early.
 
 **Which picture does Torvia choose from TMDB?**
-For Indian titles, the best rated one in Malayalam, Tamil, Hindi, Telugu, Kannada, English or without text (when
+For Indian movies and series, the best rated one in Malayalam, Tamil, Hindi, Telugu, Kannada, English or without text (when
 *best rated picture* is on). For all others: your library's language, English, without text, the title's own
 language, then the rest. Backdrops without text come first. "Best rated" counts the number of votes too, so one single 10
 doesn't beat a picture many people like.
