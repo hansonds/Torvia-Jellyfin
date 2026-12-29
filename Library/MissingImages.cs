@@ -17,7 +17,8 @@ namespace PhoenicxTorBox.Library;
 /// series, from TMDB in any language and size. Runs in the background, one title at a time and some
 /// seconds after the refresh, so scans aren't slowed down. Jellyfin's own choice is kept, except
 /// for Indian titles when "best rated" is on: a new title, or one refreshed with "Replace existing
-/// images", then gets the best rated picture whatever its language.
+/// images", then gets the best rated picture whatever its language. Trailers that couldn't be
+/// looked up during the refresh (TMDB slow or down) are tried again here too.
 /// </summary>
 public sealed class MissingImages : IHostedService, IDisposable
 {
@@ -62,6 +63,35 @@ public sealed class MissingImages : IHostedService, IDisposable
             replace = wanted.Where(t => options.IsReplacingImage(t) || (isNew && !item.HasImage(t))).ToList();
         }
 
+        Put(item, replace, false);
+    }
+
+    /// <summary>Looks up a title's trailer later, because TMDB didn't answer during its refresh.</summary>
+    public void EnqueueTrailer(BaseItem item) => Put(item, new List<ImageType>(), true);
+
+    /// <summary>Gives a title without a trailer the one from TMDB. Doesn't save the title.</summary>
+    /// <returns>Whether a trailer was added.</returns>
+    public async Task<bool> AddTrailerAsync(BaseItem item, CancellationToken ct)
+    {
+        if (item.IsLocked || item.RemoteTrailers is { Count: > 0 } || Plugin.Instance?.Configuration.FillTrailers != true)
+        {
+            return false;
+        }
+
+        var kind = item is Series ? "tv" : "movie";
+        var id = await _tmdb.FindIdAsync(kind, item.GetProviderId(MetadataProvider.Tmdb), item.GetProviderId(MetadataProvider.Imdb), ct).ConfigureAwait(false);
+        if (id is null || await _tmdb.GetTrailerAsync(kind, id.Value, ct).ConfigureAwait(false) is not { } trailer)
+        {
+            return false;
+        }
+
+        item.RemoteTrailers = new[] { new MediaUrl { Name = trailer.Name, Url = "https://www.youtube.com/watch?v=" + trailer.Key } };
+        _log.LogInformation("Torvia: trailer added to {Name} ({Language})", item.Name, trailer.Language);
+        return true;
+    }
+
+    private void Put(BaseItem item, List<ImageType> replace, bool trailer)
+    {
         var now = DateTime.UtcNow;
         var isFirst = false;
         _waiting.AddOrUpdate(
@@ -69,12 +99,12 @@ public sealed class MissingImages : IHostedService, IDisposable
             _ =>
             {
                 isFirst = true;
-                return new Request(now, replace);
+                return new Request(now, replace, trailer);
             },
             (_, old) =>
             {
                 isFirst = false;
-                return new Request(now, old.Replace.Union(replace).ToList());
+                return new Request(now, old.Replace.Union(replace).ToList(), old.Trailer || trailer);
             });
         if (isFirst)
         {
@@ -158,11 +188,16 @@ public sealed class MissingImages : IHostedService, IDisposable
                 {
                     using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     cts.CancelAfter(Timeout);
+                    if (request.Trailer && await AddTrailerAsync(item, cts.Token).ConfigureAwait(false) && IsInLibrary(item))
+                    {
+                        await item.UpdateToRepositoryAsync(ItemUpdateType.MetadataDownload, CancellationToken.None).ConfigureAwait(false);
+                    }
+
                     await FillAsync(item, request.Replace, cts.Token).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
-                    _log.LogWarning("Torvia: images for {Name} failed (try {Try} of {Max}): {Error}", item.Name, job.Try, MaxTries, ex.Message);
+                    _log.LogWarning("Torvia: missing details for {Name} failed (try {Try} of {Max}): {Error}", item.Name, job.Try, MaxTries, ex.Message);
                     if (job.Try < MaxTries && _waiting.TryAdd(job.Id, request))
                     {
                         _queue.Writer.TryWrite(new Job(job.Id, DateTime.UtcNow, job.Try + 1));
@@ -183,6 +218,8 @@ public sealed class MissingImages : IHostedService, IDisposable
     private static bool IsDownloaded(BaseItem item, ImageType type) =>
         item.GetImageInfo(type, 0) is { } image
         && (item.IsSaveLocalMetadataEnabled() || image.Path.StartsWith(item.GetInternalMetadataPath(), StringComparison.OrdinalIgnoreCase));
+
+    private bool IsInLibrary(BaseItem item) => _library.GetItemById(item.Id) is not null;
 
     private async Task FillAsync(BaseItem item, List<ImageType> replace, CancellationToken ct)
     {
@@ -206,6 +243,11 @@ public sealed class MissingImages : IHostedService, IDisposable
         {
             foreach (var type in found.IsBestRated ? missing.Concat(replace) : missing)
             {
+                if (!IsInLibrary(item))
+                {
+                    break;
+                }
+
                 var urls = type switch
                 {
                     ImageType.Primary => found.Posters,
@@ -229,7 +271,17 @@ public sealed class MissingImages : IHostedService, IDisposable
         }
         finally
         {
-            if (added.Count > 0)
+            if (added.Count > 0 && !IsInLibrary(item))
+            {
+                // Removed from the library during the download: Jellyfin has already cleaned up, so
+                // the new files must go too, and saving would bring the title back.
+                var folder = item.GetInternalMetadataPath();
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+            else if (added.Count > 0)
             {
                 await item.UpdateToRepositoryAsync(ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
                 _log.LogInformation("Torvia: {Images} added to {Name}", string.Join(", ", added), item.Name);
@@ -237,7 +289,7 @@ public sealed class MissingImages : IHostedService, IDisposable
         }
     }
 
-    private sealed record Request(DateTime Since, List<ImageType> Replace);
+    private sealed record Request(DateTime Since, List<ImageType> Replace, bool Trailer);
 
     private sealed record Job(Guid Id, DateTime NotBefore, int Try);
 }
