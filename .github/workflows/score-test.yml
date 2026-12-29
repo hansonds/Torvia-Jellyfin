@@ -1,0 +1,15 @@
+name: Score test
+on:
+  push:
+    branches: [score]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: mkdir /tmp/t && mv citest/t.cs /tmp/t/ && dotnet build PhoenicxTorBox.csproj -c Release -o /tmp/out && cd /tmp/t && dotnet run t.cs -- /tmp/out/PhoenicxTorBox.dll
