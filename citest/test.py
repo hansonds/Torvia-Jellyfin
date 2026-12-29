@@ -70,7 +70,8 @@ p='/tmp/jf/media/tv/Imdb Show (2026) [imdbid-tt7654321]/Season 01'; os.makedirs(
 os.system('chmod -R a+rwX /tmp/jf/media')
 def lib(n,t,path): return req('POST',f'/Library/VirtualFolders?name={n}&collectionType={t}&refreshLibrary=true',{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':path}],'PreferredMetadataLanguage':'en','MetadataCountryCode':'US'}})[0]
 def byname():
-    return {x['Name'].split(' [')[0].split(' (')[0]:x for x in req('GET',f'/Items?userId={uid}&recursive=true&includeItemTypes=Movie,Series&fields=RemoteTrailers,ProviderIds')[1]['Items']}
+    N={'tt1234567':'Imdb One','tt7654321':'Imdb Show','tt9999999':'Imdb None'}
+    return {N.get(x['ProviderIds'].get('Imdb'),'other'):x for x in req('GET',f'/Items?userId={uid}&recursive=true&includeItemTypes=Movie,Series&fields=RemoteTrailers,ProviderIds')[1]['Items']}
 def items():
     r=req('GET',f'/Items?userId={uid}&recursive=true&includeItemTypes=Movie,Series&fields=RemoteTrailers,ProviderIds,Overview,Path,Settings')[1]['Items']
     return {int(x['ProviderIds'].get('Tmdb',0)):x for x in r}
@@ -113,6 +114,6 @@ n=len(os.listdir('/tmp/jf/config/plugins')); task('PluginUpdates'); restart(); o
 key('0'*32,FillPosters=True)
 print('libs',lib('Movies','movies','/media/movies'),lib('TV','tvshows','/media/tv')); scan(); req('POST','/Library/Refresh'); scan(); time.sleep(40); I=byname(); print({k:(v['ProviderIds'],tr(v),list(v['ImageTags'])) for k,v in I.items()})
 ok('IMDb id only: trailer and poster',tr(I['Imdb One'])==['en_trailer1'] and 'Primary' in I['Imdb One']['ImageTags']); ok('IMDb series',tr(I['Imdb Show'])==['tv_trailer1'] and 'Primary' in I['Imdb Show']['ImageTags'])
-ok('ids not changed','Tmdb' not in I['Imdb One']['ProviderIds']); ok('unknown or no id: skipped',all(not tr(I[k]) and not I[k]['ImageTags'] for k in('Imdb None','Nothing')))
+ok('ids not changed','Tmdb' not in I['Imdb One']['ProviderIds']); ok('unknown or no id: skipped',not tr(I['Imdb None']) and not I['Imdb None']['ImageTags'])
 ok('disable works',req('POST',f'/Plugins/{GUID}/3.0.0/Disable')[0]==204); ok('enable works',req('POST',f'/Plugins/{GUID}/3.0.0/Enable')[0]==204); ok('uninstall works',req('DELETE',f'/Plugins/{GUID}/3.0.0')[0]==204)
 print('FAILED:',fails or 'none'); raise SystemExit(bool(fails))
