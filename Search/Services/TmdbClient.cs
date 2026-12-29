@@ -302,10 +302,12 @@ public class TmdbClient
         static double Num(JsonElement e, string name) =>
             e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
 
-        // Rating and number of votes together: each image starts with 10 votes of 5, so one single
-        // 10 doesn't beat a picture that many people like.
+        // Rating and number of votes together: each image starts with 10 votes of 1, so a few likes
+        // don't beat a picture that many people like. The start is that low because TMDB's image
+        // ratings are: one like gives 3.3, a like and a dislike 1.75, one dislike 0.2. A picture
+        // without votes then comes after the liked ones and before the disliked ones.
         static double Score(JsonElement e) =>
-            ((Num(e, "vote_average") * Num(e, "vote_count")) + 50) / (Num(e, "vote_count") + 10);
+            ((Num(e, "vote_average") * Num(e, "vote_count")) + 10) / (Num(e, "vote_count") + 10);
 
         // SVG logos come last; TMDB also serves them as PNG under the same name.
         return arr.EnumerateArray()

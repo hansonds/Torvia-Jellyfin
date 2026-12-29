@@ -576,7 +576,7 @@ Jellyfin's development version (the coming Jellyfin 13), so changes that break i
 For Indian movies and series, the best rated one in Malayalam, Tamil, Hindi, Telugu, Kannada, English or without text (when
 *best rated picture* is on). For all others: your library's language, English, without text, the title's own
 language, then the rest. Backdrops without text come first. "Best rated" counts the number of votes too, so one single 10
-doesn't beat a picture many people like.
+doesn't beat a picture many people like. Pictures nobody voted for come after the liked ones.
 
 **Do the pictures fill up my disk?**
 No. They are kept where Jellyfin keeps its own pictures, a new one replaces the old one, and they are deleted
