@@ -181,7 +181,9 @@ even on a small server.
   Telugu and Kannada titles get none. Torvia looks in the title's own language, then English and the
   Indian languages, and saves it as a normal Jellyfin trailer, so the Trailer button works in every app.
 - Posters, backdrops and logos that are still missing after Jellyfin's own refresh are filled in from
-  TMDB, in any language and size, about half a minute later.
+  TMDB, in any language and size, about half a minute later. The library's language and English come
+  first; within a language, the picture most people like (rating and number of votes together).
+- This doesn't depend on the metadata or image downloaders ticked in the Jellyfin library. The title only needs a TMDB id.
 - Tick what you want under **Missing details** on the first tab. It works in **all** your movie and TV
   libraries, for new titles by itself. For titles you already have: library ⋮ → **Refresh metadata** →
   *Search for missing metadata*.

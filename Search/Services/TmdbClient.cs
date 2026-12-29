@@ -199,8 +199,8 @@ public class TmdbClient
 
     /// <summary>
     /// All posters, backdrops and logos of a title, in every language, best first: the library's
-    /// language, English, the title's own language, the Indian languages, then the rest. Backdrops
-    /// without text come first.
+    /// language, English, the title's own language, the Indian languages, then the rest; within a
+    /// language the best liked. Backdrops without text come first.
     /// </summary>
     public async Task<TitleImages> GetImagesAsync(string type, int id, string? language, CancellationToken ct)
     {
@@ -247,12 +247,17 @@ public class TmdbClient
         static double Num(JsonElement e, string name) =>
             e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
 
+        // Rating and number of votes together: each image starts with 10 votes of 5, so one single
+        // 10 doesn't beat a picture that many people like.
+        static double Score(JsonElement e) =>
+            ((Num(e, "vote_average") * Num(e, "vote_count")) + 50) / (Num(e, "vote_count") + 10);
+
         // SVG logos come last; TMDB also serves them as PNG under the same name.
         return arr.EnumerateArray()
             .Where(e => Str(e, "file_path") is { } p && Regex.IsMatch(p, @"^/[\w.-]+$"))
             .OrderBy(e => Str(e, "file_path")!.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
             .ThenBy(e => Rank(Str(e, "iso_639_1")))
-            .ThenByDescending(e => Num(e, "vote_average"))
+            .ThenByDescending(Score)
             .ThenByDescending(e => Num(e, "width"))
             .Select(e => Img + "original" + Regex.Replace(Str(e, "file_path")!, @"\.svg$", ".png", RegexOptions.IgnoreCase))
             .ToList();
