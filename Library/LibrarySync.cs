@@ -127,10 +127,26 @@ public sealed class LibrarySync
             SaveStatus(status);
             return status;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             _log.LogError(ex, "Torvia: sync failed");
-            var failed = new SyncStatus { FinishedUtc = DateTime.UtcNow, Ok = false, Message = ex.Message };
+
+            // The library itself is unchanged: keep showing what is in it, and keep the clock of a
+            // big removal that is being held back.
+            var before = Status;
+            var failed = new SyncStatus
+            {
+                FinishedUtc = DateTime.UtcNow,
+                Ok = false,
+                Message = ex.Message,
+                Movies = before.Movies,
+                Shows = before.Shows,
+                Episodes = before.Episodes,
+                Subtitles = before.Subtitles,
+                Tags = before.Tags,
+                HeldBackAt = before.HeldBackAt,
+                HeldBackSinceUtc = before.HeldBackSinceUtc,
+            };
             _status = failed;
             SaveStatus(failed);
             return failed;
@@ -267,11 +283,11 @@ public sealed class LibrarySync
         var plugin = Plugin.Instance ?? throw new InvalidOperationException("Plugin not loaded.");
         var cfg = plugin.Configuration;
         progress?.Report(2);
-        var all = await _torbox.GetAllVideoFilesAsync(cfg.IncludeUsenet, cfg.IncludeWebDownloads, ct).ConfigureAwait(false);
+        var (all, unread) = await _torbox.GetAllVideoFilesAsync(cfg.IncludeUsenet, cfg.IncludeWebDownloads, ct).ConfigureAwait(false);
         progress?.Report(40);
         var files = all.Where(f => !f.IsSubtitle).ToList();
         var subtitleOwner = MatchSubtitles(all.Where(f => f.IsSubtitle).ToList(), files);
-        var desiredSubs = new Dictionary<string, TorBoxFile>(StringComparer.Ordinal);
+        var desiredSubs = new Dictionary<string, TorBoxFile>(PathComparer);
 
         // Puts a video's subtitle files next to its .strm, named the way Jellyfin reads them:
         // "Leo (2023).en.srt", "Leo (2023).ta.forced.srt".
@@ -306,7 +322,17 @@ public sealed class LibrarySync
 
         foreach (var f in files)
         {
-            var p = NameParser.ParseFile(f.FileName, f.FullPath, f.ItemName);
+            ParsedName p;
+            try
+            {
+                p = NameParser.ParseFile(f.FileName, f.FullPath, f.ItemName);
+            }
+            catch (Exception ex) when (ex is FormatException or OverflowException)
+            {
+                // Digits of another script in the name: one odd name must not stop the sync.
+                p = new ParsedName(string.Empty);
+            }
+
             foreach (var (text, title, year) in fixes)
             {
                 if (f.ItemName.Contains(text, StringComparison.OrdinalIgnoreCase)
@@ -331,14 +357,25 @@ public sealed class LibrarySync
             (p.IsEpisode ? episodes : movies).Add((p, f));
         }
 
-        var desired = new Dictionary<string, string>(StringComparer.Ordinal);
+        var desired = new Dictionary<string, string>(PathComparer);
         // The .strm files point at this server's own local address, so Jellyfin itself (reading
         // media info, Docker on Oracle) never needs to go out to the internet and back in.
         // Apps never see it: the filter swaps in a TorBox link or the public address.
         var url = LocalUrl();
 
-        // One spelling per tag ("Cinema" and "cinema" are the same folder).
+        // One spelling per tag ("Cinema" and "cinema" are the same folder). A folder that is already
+        // in use keeps its spelling, whatever order TorBox lists the downloads in.
         var tagNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (Directory.Exists(plugin.TagsPath))
+        {
+            foreach (var dir in Directory.EnumerateDirectories(plugin.TagsPath)
+                         .Where(d => Directory.EnumerateFiles(d, "*.strm", SearchOption.AllDirectories).Any())
+                         .Order(StringComparer.Ordinal))
+            {
+                tagNames.TryAdd(Path.GetFileName(dir), Path.GetFileName(dir));
+            }
+        }
+
         foreach (var t in files.SelectMany(f => f.Tags))
         {
             var safe = Safe(t);
@@ -512,12 +549,22 @@ public sealed class LibrarySync
         var onDisk = new[] { plugin.MoviesPath, plugin.ShowsPath, plugin.TagsPath }
             .SelectMany(d => Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories))
             .ToList();
-        var existing = onDisk.Where(p => p.EndsWith(".strm", StringComparison.OrdinalIgnoreCase)).ToHashSet(StringComparer.Ordinal);
+        var existing = onDisk.Where(p => p.EndsWith(".strm", StringComparison.OrdinalIgnoreCase)).ToHashSet(PathComparer);
         var existingSubs = onDisk
             .Where(p => TorBoxClient.SubtitleExt.Contains(Path.GetExtension(p).TrimStart('.')))
-            .ToHashSet(StringComparer.Ordinal);
+            .ToHashSet(PathComparer);
 
         var toRemove = existing.Where(p => !desired.ContainsKey(p)).ToList();
+
+        // The usenet or web list couldn't be read: that says nothing about those titles, so they stay.
+        if (unread.Count > 0)
+        {
+            var kept = toRemove.RemoveAll(p => PlayLinks.TryParse(SafeRead(p), out var type, out _, out _) && unread.Contains(type));
+            if (kept > 0)
+            {
+                status.Note = $"TorBox's {string.Join(" and ", unread.Select(TorBoxClient.PathOf))} list couldn't be read; its {kept} file(s) were kept.";
+            }
+        }
 
         // Jellyfin takes a title's "date added" from its file's date. A file that is only moved
         // or renamed here (a corrected title, a second version, another tag) keeps the date of
@@ -547,8 +594,19 @@ public sealed class LibrarySync
                 ? (movedFrom.TryGetValue(content, out var origin) ? origin : (DateTime?)null)
                 : SafeTime(path)?.AddSeconds(2);
 
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllTextAsync(path, content, new UTF8Encoding(false), ct).ConfigureAwait(false);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                await File.WriteAllTextAsync(path, content, new UTF8Encoding(false), ct).ConfigureAwait(false);
+            }
+            catch (IOException ex) when (ex is PathTooLongException || Encoding.UTF8.GetByteCount(Path.GetFileName(path)) > 250)
+            {
+                // A name the disk can't hold (over 255 bytes): leave out this title, not the whole sync.
+                _log.LogWarning("Torvia: {Path} not written: {Msg}", path, ex.Message);
+                status.Skipped.Add(Path.GetFileNameWithoutExtension(path));
+                continue;
+            }
+
             if (keep is { } date)
             {
                 try
@@ -613,14 +671,13 @@ public sealed class LibrarySync
                 status.Removed++;
                 RemoveEmptyDirs(Path.GetDirectoryName(path)!, plugin);
             }
-            catch (IOException ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _log.LogWarning("Torvia: could not remove {Path}: {Msg}", path, ex.Message);
             }
         }
 
         // ---- Subtitles: download new ones (they don't change, so existing files are kept).
-        var subFailures = 0;
         var newSubs = 0;
         foreach (var (path, sub) in desiredSubs)
         {
@@ -643,15 +700,14 @@ public sealed class LibrarySync
                 await File.WriteAllBytesAsync(path, bytes, ct).ConfigureAwait(false);
                 newSubs++;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                subFailures++;
                 _log.LogWarning("Torvia: subtitle {Name} not downloaded: {Msg}", sub.FileName, ex.Message);
             }
         }
 
         // Remove subtitles whose movie / episode is gone (not while TorBox looked half empty).
-        if (desired.Count > 0 && (toRemove.Count > 0 || desired.Count >= existing.Count / 2))
+        if (desired.Count > 0 && unread.Count == 0 && (toRemove.Count > 0 || desired.Count >= existing.Count / 2))
         {
             foreach (var path in existingSubs.Where(p => !desiredSubs.ContainsKey(p) && File.Exists(p)))
             {
@@ -660,7 +716,7 @@ public sealed class LibrarySync
                     File.Delete(path);
                     RemoveEmptyDirs(Path.GetDirectoryName(path)!, plugin);
                 }
-                catch (IOException ex)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     _log.LogWarning("Torvia: could not remove {Path}: {Msg}", path, ex.Message);
                 }
@@ -674,6 +730,12 @@ public sealed class LibrarySync
 
         // Scan the Jellyfin libraries that use these folders (only those, not OneDrive etc.).
         // Also on a run without changes, so a library added after the first sync gets filled.
+        // Never while files may be missing for another reason (outage, held-back removal).
+        if (desired.Count > 0 && status.HeldBackAt is null)
+        {
+            KeepLibraryFolders(plugin);
+        }
+
         await ScanOurLibrariesAsync(plugin, status, ct).ConfigureAwait(false);
 
         // Put clean titles back on TorBox movies whose name became a site name from the file.
@@ -753,6 +815,33 @@ public sealed class LibrarySync
         return owner;
     }
 
+    /// <summary>
+    /// Jellyfin skips a library folder that is missing or completely empty, so the last title of a
+    /// tag would stay in Jellyfin after it was deleted on TorBox. A small hidden file (which
+    /// Jellyfin ignores) keeps such a folder readable.
+    /// </summary>
+    private void KeepLibraryFolders(Plugin plugin)
+    {
+        var root = WithSlash(plugin.LibraryRoot);
+        foreach (var dir in _libraryManager.GetVirtualFolders()
+                     .SelectMany(v => v.Locations ?? Array.Empty<string>())
+                     .Where(l => WithSlash(l).StartsWith(root, PathCompare)))
+        {
+            try
+            {
+                Directory.CreateDirectory(dir);
+                if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                {
+                    File.WriteAllText(Path.Combine(dir, ".torvia"), string.Empty);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _log.LogDebug("Torvia: could not keep the folder {Path}: {Msg}", dir, ex.Message);
+            }
+        }
+    }
+
     private async Task ScanOurLibrariesAsync(Plugin plugin, SyncStatus status, CancellationToken ct)
     {
         var root = WithSlash(plugin.LibraryRoot);
@@ -786,6 +875,9 @@ public sealed class LibrarySync
 
     // Windows paths use "\" and ignore upper/lower case; Linux paths use "/" and don't.
     private static readonly StringComparison PathCompare = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    // On Windows and macOS "Leo" and "LEO" are the same file.
+    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private static string WithSlash(string path) =>
         Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)) + Path.DirectorySeparatorChar;
@@ -1047,7 +1139,7 @@ public sealed class LibrarySync
         {
             return File.ReadAllText(path);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
         }

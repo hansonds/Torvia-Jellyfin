@@ -150,8 +150,11 @@ public sealed class TorBoxClient
         return acc;
     }
 
-    /// <summary>All finished video files from torrents, usenet and web downloads.</summary>
-    public async Task<List<TorBoxFile>> GetAllVideoFilesAsync(bool usenet, bool webdl, CancellationToken ct)
+    /// <summary>
+    /// All finished video files from torrents, usenet and web downloads, and which of the lists
+    /// couldn't be read this time.
+    /// </summary>
+    public async Task<(List<TorBoxFile> Files, List<SourceType> Unread)> GetAllVideoFilesAsync(bool usenet, bool webdl, CancellationToken ct)
     {
         var key = Key;
         if (key.Length == 0)
@@ -161,6 +164,7 @@ public sealed class TorBoxClient
 
         using var c = NewClient(key);
         var all = new List<TorBoxFile>();
+        var unread = new List<SourceType>();
 
         // Torrents must work; a failing usenet / web list (e.g. not on the plan) is only logged.
         all.AddRange(await GetTypeAsync(c, SourceType.Torrent, ct).ConfigureAwait(false));
@@ -177,11 +181,12 @@ public sealed class TorBoxClient
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                unread.Add(type);
                 _log.LogWarning("Torvia: could not read {Type} list: {Msg}", PathOf(type), ex.Message);
             }
         }
 
-        return all;
+        return (all, unread);
     }
 
     private async Task<List<TorBoxFile>> GetTypeAsync(HttpClient c, SourceType type, CancellationToken ct)
@@ -348,7 +353,7 @@ public sealed class TorBoxClient
 
                 last = new InvalidOperationException("TorBox did not return a link.");
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not (OperationCanceledException or TimeoutException))
             {
                 last = ex;
             }
@@ -381,7 +386,19 @@ public sealed class TorBoxClient
 
     private static async Task<JsonDocument> GetJsonAsync(HttpClient c, string url, CancellationToken ct)
     {
-        using var r = await c.GetAsync(url, ct).ConfigureAwait(false);
+        HttpResponseMessage answer;
+        try
+        {
+            answer = await c.GetAsync(url, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // .NET reports a timeout as "cancelled", which callers would take for a request that was
+            // given up (and then not fall back to anything).
+            throw new TimeoutException("TorBox didn't answer in time.");
+        }
+
+        using var r = answer;
         var text = await r.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         JsonDocument doc;
         try

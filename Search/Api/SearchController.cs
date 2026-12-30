@@ -392,9 +392,15 @@ public class SearchController : ControllerBase
         {
             return await work().ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (HttpContext.RequestAborted.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException)
+        {
+            const string Slow = "TorBox or TMDB didn't answer in time. Try again in a minute.";
+            _log.LogWarning("Torvia Search: {Msg}", Slow);
+            return J(new { error = Slow, message = Slow }, 409);
         }
         catch (Exception ex)
         {

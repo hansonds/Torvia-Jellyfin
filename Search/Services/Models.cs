@@ -1,4 +1,3 @@
-using Plugin = PhoenicxTorBox.Plugin;
 namespace TorviaSearch.Services;
 
 /// <summary>One search result.</summary>

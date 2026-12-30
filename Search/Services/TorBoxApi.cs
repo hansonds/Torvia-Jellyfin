@@ -364,7 +364,7 @@ public class TorBoxApi
 
     private HttpClient Client()
     {
-        var key = ResolveKey() ?? throw new InvalidOperationException("No TorBox API key: add it on the Torvia tab of the settings page.");
+        var key = ResolveKey() ?? throw new InvalidOperationException("No TorBox API key: add it on the Library & playback tab of the settings page.");
         var c = _http.CreateClient(NamedClient.Default);
         c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
         return c;

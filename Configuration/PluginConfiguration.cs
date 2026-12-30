@@ -17,8 +17,8 @@ public class PluginConfiguration : BasePluginConfiguration
     public string PublicServerUrl { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the folder the .strm files are written to. Empty = the default folder inside
-    /// Jellyfin's data folder (shown on the plugin page).
+    /// Gets or sets the folder the .strm files are written to. Empty = the default folder,
+    /// "torvia" next to Jellyfin's data folder (shown on the plugin page).
     /// </summary>
     public string LibraryPath { get; set; } = string.Empty;
 

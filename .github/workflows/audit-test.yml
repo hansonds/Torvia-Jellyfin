@@ -1,0 +1,31 @@
+name: Audit test
+on:
+  push:
+    branches: [audit]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [new, old]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: t }
+      - uses: actions/checkout@v4
+        with: { path: src, ref: "${{ matrix.which == 'old' && 'main' || 'audit' }}" }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: cd src && dotnet build PhoenicxTorBox.csproj -c Release -o ../out | grep -E "warning CS|error|Warn|Succeeded|succeeded" | sort -u | tail -30; test -f ../out/PhoenicxTorBox.dll
+      - run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout /tmp/k.pem -out /tmp/c.pem -subj "/CN=api.themoviedb.org" -addext "subjectAltName=DNS:api.themoviedb.org,DNS:image.tmdb.org,DNS:api.torbox.app,DNS:cdn.torbox.app" 2>/dev/null
+          cat /etc/ssl/certs/ca-certificates.crt /tmp/c.pem > /tmp/ca.crt
+          mkdir -p /tmp/jf/config/plugins/Torvia /tmp/jf/cache && cp out/PhoenicxTorBox.dll /tmp/jf/config/plugins/Torvia/
+          docker run -d --name jf --network host --add-host api.themoviedb.org:127.0.0.1 --add-host image.tmdb.org:127.0.0.1 --add-host api.torbox.app:127.0.0.1 --add-host cdn.torbox.app:127.0.0.1 --user "$(id -u):$(id -g)" -v /tmp/ca.crt:/etc/ssl/certs/ca-certificates.crt:ro -v /tmp/jf/config:/config -v /tmp/jf/cache:/cache jellyfin/jellyfin:latest
+      - run: sudo python3 -u t/citest/test.py
+      - if: always()
+        run: docker logs jf 2>&1 | grep -iE "torvia|phoenicx" | grep -v "scanning library" | tail -60

@@ -774,7 +774,7 @@
             var page = document.querySelector('#PhoenicxTorBoxPage');
             var fields = ['TmdbApiKey', 'TorrentioUrl', 'TorrentioUrl2', 'Tags', 'MovieTag', 'TvTag', 'DailyLimitPerUser'];
             var checks = ['AllowAllUsers', 'ReturnStreamLink', 'ShowCam', 'AllowOwnTorrents'];
-            var publicUrl = '';
+            var publicUrl = '', usersLoaded = false;
 
             function $(sel) { return page.querySelector(sel); }
             function esc(s) {
@@ -811,6 +811,7 @@
             }
 
             function loadUsers(allowed) {
+                usersLoaded = false;
                 ApiClient.getUsers().then(function (users) {
                     $('#tsUsers').innerHTML = users.map(function (u) {
                         var isAdmin = u.Policy && u.Policy.IsAdministrator;
@@ -818,8 +819,9 @@
                         return '<label class="tv-user"><input type="checkbox" class="tsUser" data-id="' + esc(u.Id) + '"' + (on ? ' checked' : '') + (isAdmin ? ' disabled' : '') + ' />' +
                             '<span>' + esc(u.Name) + '</span>' + (isAdmin ? '<span class="tv-admin">admin</span>' : '') + '</label>';
                     }).join('');
+                    usersLoaded = true;
                     refreshUsers();
-                });
+                }, function () { $('#tsUsers').textContent = 'Could not read the users.'; });
             }
 
             $('#AllowAllUsers').addEventListener('change', refreshUsers);
@@ -849,9 +851,12 @@
                     fields.forEach(function (f) { c[f] = $('#' + f).value.trim(); });
                     c.DailyLimitPerUser = parseInt(c.DailyLimitPerUser, 10) || 0;
                     checks.forEach(function (f) { c[f] = $('#' + f).checked; });
-                    c.AllowedUserIds = Array.prototype.slice.call(page.querySelectorAll('.tsUser'))
-                        .filter(function (x) { return x.checked && !x.disabled; })
-                        .map(function (x) { return x.getAttribute('data-id'); });
+                    // Only when the user list is on the page, so saving early can't clear it.
+                    if (usersLoaded) {
+                        c.AllowedUserIds = Array.prototype.slice.call(page.querySelectorAll('.tsUser'))
+                            .filter(function (x) { return x.checked && !x.disabled; })
+                            .map(function (x) { return x.getAttribute('data-id'); });
+                    }
                     ApiClient.updatePluginConfiguration(pluginId, c).then(function (r) {
                         publicUrl = c.PublicServerUrl || '';
                         Dashboard.processPluginConfigurationUpdateResult(r);
