@@ -93,6 +93,7 @@ req('POST','/Startup/Configuration',{'UICulture':'en-US','MetadataCountryCode':'
 d=req('POST','/Users/AuthenticateByName',{'Username':'boss','Pw':'pw'})[1]; tok=d['AccessToken']; uid=d['User']['Id']
 def cfg(**kw):
     x=req('GET',f'/Plugins/{GUID}/Configuration')[1]; x.update(kw); assert req('POST',f'/Plugins/{GUID}/Configuration',x)[0]==204
+sc=req('GET','/System/Configuration')[1]; sc['LibraryMonitorDelay']=3; req('POST','/System/Configuration',sc)
 cfg(TorBoxApiKey='k',TmdbApiKey='0'*32)
 def status(): return req('GET','/PhoenicxTorBox/Status')[1]['last']
 def g(o,k): return o.get(k,o.get(k[0].lower()+k[1:]))
@@ -100,7 +101,7 @@ def sync(w=170):
     a=g(status(),'FinishedUtc'); req('POST','/PhoenicxTorBox/Sync'); t=time.time()
     while time.time()-t<w:
         time.sleep(1); s=status()
-        if g(s,'FinishedUtc')!=a: time.sleep(4); return s
+        if g(s,'FinishedUtc')!=a: time.sleep(16); return s
     print('sync did not finish'); return status()
 R='/tmp/jf/config/torvia'
 def strm(): return sorted(os.path.join(a,f)[len(R)+1:] for a,_,F in os.walk(R) for f in F if f.endswith('.strm'))
@@ -123,7 +124,7 @@ a,_=req('GET',ms['Path']); ok('play link goes to TorBox',a==302 and 'cdn.torbox.
 a,_=req('GET',f'/Videos/{leo}/stream?static=true&mediaSourceId={leo}'); ok('apps are redirected',a==302 and 'cdn.torbox.app' in (req.h['Location'] or ''),a)
 a,_=req('GET',ms['Path'][:-3]+'zzz'); ok('wrong signature refused',a==404,a)
 # order of the tag spelling
-TB['torrents'].insert(0,item(8,'New Case (2022)',[('New.Case.2022.mkv',G)],['Movies'])); s=sync(); F=strm()
+TB['torrents'].insert(0,item(8,'New Case (2022)',[('New.Case.2022.mkv',G)],['Movies'])); s=sync(); F=strm(); ok('new title shows up without a library scan','New Case' in names(),names())
 ok('tag folder keeps its spelling',os.path.isdir(R+'/Tags/movies') and not os.path.isdir(R+'/Tags/Movies') and any('Tags/movies/New Case' in f for f in F),F)
 # usenet list down / slow
 for m in ('down','hang'):

@@ -51,7 +51,7 @@ public sealed class SyncStatus
     /// <summary>Gets or sets subtitle files downloaded this run.</summary>
     public int SubtitlesAdded { get; set; }
 
-    /// <summary>Gets or sets how many Jellyfin libraries use the TorBox folders.</summary>
+    /// <summary>Gets or sets how many Jellyfin library folders are Torvia's.</summary>
     public int LibrariesScanned { get; set; }
 
     /// <summary>Gets or sets how many movie titles were cleaned up this run.</summary>
@@ -85,6 +85,7 @@ public sealed class LibrarySync
     private readonly TorBoxClient _torbox;
     private readonly IServerApplicationHost _host;
     private readonly ILibraryManager _libraryManager;
+    private readonly ILibraryMonitor _monitor;
     private readonly ILogger<LibrarySync> _log;
     private readonly TorviaSearch.Services.AddStore _adds;
     private readonly MediaProbe _probe;
@@ -98,6 +99,7 @@ public sealed class LibrarySync
         TorBoxClient torbox,
         IServerApplicationHost host,
         ILibraryManager libraryManager,
+        ILibraryMonitor monitor,
         TorviaSearch.Services.AddStore adds,
         MediaProbe probe,
         ILogger<LibrarySync> log)
@@ -105,6 +107,7 @@ public sealed class LibrarySync
         _adds = adds;
         _probe = probe;
         _libraryManager = libraryManager;
+        _monitor = monitor;
         _host = host;
         _torbox = torbox;
         _log = log;
@@ -579,6 +582,7 @@ public sealed class LibrarySync
             }
         }
 
+        var changed = new List<string>();
         foreach (var (path, content) in desired)
         {
             ct.ThrowIfCancellationRequested();
@@ -619,6 +623,7 @@ public sealed class LibrarySync
                 }
             }
 
+            changed.Add(path);
             if (isNew)
             {
                 status.Added++;
@@ -663,13 +668,16 @@ public sealed class LibrarySync
             }
         }
 
+        // A folder that is a Jellyfin library itself stays, even when its last title goes.
+        var libraryFolders = OurLibraryFolders(plugin).Select(Path.TrimEndingDirectorySeparator).ToList();
         foreach (var path in toRemove)
         {
             try
             {
                 File.Delete(path);
                 status.Removed++;
-                RemoveEmptyDirs(Path.GetDirectoryName(path)!, plugin);
+                changed.Add(path);
+                RemoveEmptyDirs(Path.GetDirectoryName(path)!, plugin, libraryFolders);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -699,6 +707,7 @@ public sealed class LibrarySync
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 await File.WriteAllBytesAsync(path, bytes, ct).ConfigureAwait(false);
                 newSubs++;
+                changed.Add(path);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
@@ -714,7 +723,7 @@ public sealed class LibrarySync
                 try
                 {
                     File.Delete(path);
-                    RemoveEmptyDirs(Path.GetDirectoryName(path)!, plugin);
+                    RemoveEmptyDirs(Path.GetDirectoryName(path)!, plugin, libraryFolders);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -728,22 +737,20 @@ public sealed class LibrarySync
 
         progress?.Report(85);
 
-        // Scan the Jellyfin libraries that use these folders (only those, not OneDrive etc.).
-        // Also on a run without changes, so a library added after the first sync gets filled.
         // Never while files may be missing for another reason (outage, held-back removal).
         if (desired.Count > 0 && status.HeldBackAt is null)
         {
             KeepLibraryFolders(plugin);
         }
 
-        await ScanOurLibrariesAsync(plugin, status, ct).ConfigureAwait(false);
+        ReportChanges(plugin, status, changed);
 
         // Put clean titles back on TorBox movies whose name became a site name from the file.
         status.TitlesFixed = TitleGuard.Instance is { } guard ? await guard.SweepAsync(desired.Keys).ConfigureAwait(false) : 0;
 
         status.Ok = true;
         status.FinishedUtc = DateTime.UtcNow;
-        status.Message = $"{status.Movies} movies, {status.Shows} series ({status.Episodes} episodes), {status.Tags.Count} tag folder(s). Added {status.Added}, removed {status.Removed}. Subtitles: {status.Subtitles} ({status.SubtitlesAdded} new). Libraries scanned: {status.LibrariesScanned}." + (status.TitlesFixed > 0 ? $" Titles fixed: {status.TitlesFixed}." : string.Empty) + (status.Note is null ? string.Empty : " " + status.Note);
+        status.Message = $"{status.Movies} movies, {status.Shows} series ({status.Episodes} episodes), {status.Tags.Count} tag folder(s). Added {status.Added}, removed {status.Removed}. Subtitles: {status.Subtitles} ({status.SubtitlesAdded} new). Jellyfin libraries: {status.LibrariesScanned}." + (status.TitlesFixed > 0 ? $" Titles fixed: {status.TitlesFixed}." : string.Empty) + (status.Note is null ? string.Empty : " " + status.Note);
         _log.LogInformation("Torvia: sync done. {Message}", status.Message);
         progress?.Report(100);
         return status;
@@ -822,10 +829,7 @@ public sealed class LibrarySync
     /// </summary>
     private void KeepLibraryFolders(Plugin plugin)
     {
-        var root = WithSlash(plugin.LibraryRoot);
-        foreach (var dir in _libraryManager.GetVirtualFolders()
-                     .SelectMany(v => v.Locations ?? Array.Empty<string>())
-                     .Where(l => WithSlash(l).StartsWith(root, PathCompare)))
+        foreach (var dir in OurLibraryFolders(plugin))
         {
             try
             {
@@ -842,35 +846,42 @@ public sealed class LibrarySync
         }
     }
 
-    private async Task ScanOurLibrariesAsync(Plugin plugin, SyncStatus status, CancellationToken ct)
+    /// <summary>
+    /// Tells Jellyfin which files changed, through its own library monitor: it then looks at those
+    /// places (after the "library monitor delay", a minute by default). This also works for
+    /// libraries without real-time monitoring and on disks that don't report changes.
+    /// </summary>
+    private void ReportChanges(Plugin plugin, SyncStatus status, List<string> changed)
     {
-        var root = WithSlash(plugin.LibraryRoot);
-        var found = 0;
-        foreach (var vf in _libraryManager.GetVirtualFolders())
+        var libraries = OurLibraryFolders(plugin).Select(WithSlash).ToList();
+        status.LibrariesScanned = libraries.Count;
+        if (libraries.Count == 0)
         {
-            var ours = vf.Locations?.Any(l => WithSlash(l).StartsWith(root, PathCompare)) == true;
-            if (!ours || !Guid.TryParse(vf.ItemId, out var id) || _libraryManager.GetItemById(id) is not Folder folder)
-            {
-                continue;
-            }
+            _log.LogInformation("Torvia: no Jellyfin library uses {Root} yet - add the folders as libraries", plugin.LibraryRoot);
+            return;
+        }
 
-            found++;
+        foreach (var path in changed.Where(p => libraries.Any(l => p.StartsWith(l, PathCompare))))
+        {
             try
             {
-                _log.LogInformation("Torvia: scanning library {Name}", vf.Name);
-                await folder.ValidateChildren(new Progress<double>(), ct).ConfigureAwait(false);
+                _monitor.ReportFileSystemChanged(path);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex)
             {
-                _log.LogWarning(ex, "Torvia: scan of {Name} failed", vf.Name);
+                _log.LogDebug(ex, "Torvia: could not report the change of {Path}", path);
             }
         }
+    }
 
-        status.LibrariesScanned = found;
-        if (found == 0)
-        {
-            _log.LogInformation("Torvia: no Jellyfin library uses {Root} yet - add the folders as libraries", root);
-        }
+    /// <summary>The folders inside Torvia's library folder that Jellyfin libraries use.</summary>
+    private List<string> OurLibraryFolders(Plugin plugin)
+    {
+        var root = WithSlash(plugin.LibraryRoot);
+        return _libraryManager.GetVirtualFolders()
+            .SelectMany(v => v.Locations ?? Array.Empty<string>())
+            .Where(l => WithSlash(l).StartsWith(root, PathCompare))
+            .ToList();
     }
 
     // Windows paths use "\" and ignore upper/lower case; Linux paths use "/" and don't.
@@ -1107,11 +1118,11 @@ public sealed class LibrarySync
     /// Removes a title's folder once no video is left in it. Artwork or NFO files Jellyfin saved
     /// next to the title go with it; the main folders themselves always stay.
     /// </summary>
-    private static void RemoveEmptyDirs(string dir, Plugin plugin)
+    private static void RemoveEmptyDirs(string dir, Plugin plugin, IEnumerable<string> libraryFolders)
     {
-        var stop = new[] { plugin.MoviesPath, plugin.ShowsPath, plugin.TagsPath, plugin.LibraryRoot };
+        var stop = new[] { plugin.MoviesPath, plugin.ShowsPath, plugin.TagsPath, plugin.LibraryRoot }.Concat(libraryFolders).ToList();
         var d = dir;
-        while (!string.IsNullOrEmpty(d) && !stop.Contains(d, StringComparer.Ordinal) && Directory.Exists(d)
+        while (!string.IsNullOrEmpty(d) && !stop.Contains(d, PathComparer) && Directory.Exists(d)
                && WithSlash(d).StartsWith(WithSlash(plugin.LibraryRoot), PathCompare)
                && !Directory.EnumerateFiles(d, "*.strm", SearchOption.AllDirectories).Any())
         {
