@@ -108,7 +108,7 @@ if any('Leo' in f for f in F):
 else: # old version: carry on without the names that stop it
     TB['torrents'][:]=[t for t in TB['torrents'] if t['id'] not in (5,6)]; s=sync(); F=strm(); print(g(s,'Message'))
     for a in [('Mov','movies','/config/torvia/Tags/movies'),('Cin','movies','/config/torvia/Tags/cinema'),('Tv','tvshows','/config/torvia/Tags/tv-shows'),('Un','movies','/config/torvia/Movies')]: lib(*a)
-s=sync(); n=names(); print(n); ok('all in Jellyfin',{'Leo','Only One','Usenet Film','No Tag Film','Paatal Lok'}<=set(n),n)
+req('POST','/Library/Refresh'); time.sleep(40); s=sync(); n=names(); print(n); ok('all in Jellyfin',{'Leo','Only One','Usenet Film','No Tag Film','Paatal Lok'}<=set(n),n)
 I={x['Name']:x for x in req('GET',f'/Items?userId={uid}&recursive=true&includeItemTypes=Movie&fields=Path')[1]['Items']}
 leo=I['Leo']['Id']
 a,b=req('POST',f'/Items/{leo}/PlaybackInfo?userId={uid}',{},client='Jellyfin Web'); ms=b['MediaSources'][0]; ok('web gets the play link',a==200 and '/PhoenicxTorBox/Play/t/1/0' in ms['Path'] and ms['IsRemote'],ms)
