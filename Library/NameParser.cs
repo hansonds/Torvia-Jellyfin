@@ -26,7 +26,8 @@ public static class NameParser
     private static readonly Regex[] EpPatterns =
     {
         new(@"(?<![A-Za-z0-9])[Ss](\d{1,2})[ ._\-]?[Ee][Pp]?(\d{1,3})(?!\d)", RegexOptions.Compiled),
-        new(@"(?<![A-Za-z0-9])(\d{1,2})x(\d{2,3})(?!\d)", RegexOptions.Compiled),
+        // Not the codec in "DD5.1x264".
+        new(@"(?<![A-Za-z0-9])(\d{1,2})x(?!26[45](?!\d))(\d{2,3})(?!\d)", RegexOptions.Compiled),
         new(@"Season[ ._\-]?(\d{1,2})[ ._\-]*Episode[ ._\-]?(\d{1,3})", Ic),
     };
 

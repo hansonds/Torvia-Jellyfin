@@ -387,7 +387,7 @@ public class TmdbClient
         var key = Plugin.Instance?.Configuration.TmdbApiKey?.Trim() ?? string.Empty;
         if (key.Length == 0)
         {
-            throw new InvalidOperationException("The TMDB API key is not set in Torvia Search settings.");
+            throw new InvalidOperationException("The TMDB API key is not set on the Search & Add tab.");
         }
 
         var url = Base + path;

@@ -15,8 +15,7 @@ namespace PhoenicxTorBox.Filters;
 
 /// <summary>
 /// Marks TorBox media sources as remote links the client opens itself, so the video goes from
-/// TorBox straight to the client. Playback info also gets a fresh TorBox link in place of the
-/// .strm link, so players don't even need to follow the redirect.
+/// TorBox straight to the client: they get Torvia's own play link, which leads to a fresh TorBox link.
 /// </summary>
 public sealed class DirectPlayFilter : IAsyncActionFilter
 {

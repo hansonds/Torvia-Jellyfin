@@ -18,12 +18,13 @@ namespace PhoenicxTorBox.Library;
 public sealed class TitleGuard : IHostedService
 {
     private static readonly Regex Junk = new(
-        @"www\.|https?://|\|" +
+        @"www\.|https?://|\||\[tmdbid-\d+\]" +
         @"|\.(com|org|net|in|ws|xyz|style|me|to|co|io|cc|se|li|pw|mx|ms|info|biz|site|online|club|top|lol|fans|cat|day|uno|onl|nl|gs|vip|link|win|pro|art|boo|zip|mov|sbs|cfd)\b" +
         @"|\b(2160p|1080p|720p|480p|x264|x265|h\.?26[45]|hevc|web-?dl|web-?rip|blu-?ray|brrip|bdrip|hdrip|dvdrip|esubs?)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    private static readonly Regex YearSuffix = new(@"\s*\((\d{4})\)\s*$", RegexOptions.Compiled);
+    // " (2026)" or " (2026) [tmdbid-123456]" at the end of a folder's name.
+    private static readonly Regex FolderSuffix = new(@"(\s*\(\d{4}\))?(\s*\[tmdbid-\d+\])?\s*$", RegexOptions.Compiled);
 
     private readonly ILibraryManager _library;
     private readonly ILogger<TitleGuard> _log;
@@ -108,13 +109,13 @@ public sealed class TitleGuard : IHostedService
         }
     }
 
-    /// <summary>Puts the clean title back on a TorBox movie whose name was replaced by release junk.</summary>
     private static bool IsTorBox(BaseItem item) =>
         Plugin.Instance is { } plugin
         && item.Path is { } p
         && p.EndsWith(".strm", StringComparison.OrdinalIgnoreCase)
         && p.StartsWith(plugin.LibraryRoot, StringComparison.Ordinal);
 
+    /// <summary>Puts the clean title back on a TorBox movie whose name was replaced by release junk.</summary>
     private async Task<bool> FixAsync(BaseItem item)
     {
         if (item is not Movie movie || !IsTorBox(movie))
@@ -130,9 +131,9 @@ public sealed class TitleGuard : IHostedService
             return false;
         }
 
-        // The folder Torvia made is "Title (Year)".
+        // The folder Torvia made is "Title (Year)" or "Title (Year) [tmdbid-123456]".
         var folder = Path.GetFileName(Path.GetDirectoryName(path)) ?? string.Empty;
-        var title = YearSuffix.Replace(folder, string.Empty).Trim();
+        var title = FolderSuffix.Replace(folder, string.Empty, 1).Trim();
         if (title.Length == 0 || string.Equals(title, name, StringComparison.Ordinal) || !_busy.TryAdd(movie.Id, 0))
         {
             return false;

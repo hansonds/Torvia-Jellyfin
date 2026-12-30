@@ -167,7 +167,18 @@ public sealed class MissingImages : IHostedService, IDisposable
                 }
 
                 _waiting.TryRemove(job.Id, out var request);
-                var item = _library.GetItemById(job.Id);
+                BaseItem? item;
+                try
+                {
+                    item = _library.GetItemById(job.Id);
+                }
+                catch (Exception ex)
+                {
+                    // One title that can't be read must not end this worker.
+                    _log.LogWarning("Torvia: could not read a title for its missing details: {Error}", ex.Message);
+                    continue;
+                }
+
                 if (item is null || request is null)
                 {
                     continue;

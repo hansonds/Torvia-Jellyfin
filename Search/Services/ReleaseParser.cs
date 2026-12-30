@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using Plugin = PhoenicxTorBox.Plugin;
 
 namespace TorviaSearch.Services;
 

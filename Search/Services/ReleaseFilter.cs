@@ -1,4 +1,3 @@
-using Plugin = PhoenicxTorBox.Plugin;
 namespace TorviaSearch.Services;
 
 /// <summary>Filters and sorting for the releases list.</summary>

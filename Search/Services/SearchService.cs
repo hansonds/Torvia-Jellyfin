@@ -93,12 +93,12 @@ public class SearchService
         return null;
     }
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Title, int? Year)> _titles = new();
+    private readonly ConcurrentDictionary<string, (string Title, int? Year)> _titles = new();
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, List<MediaBrowser.Controller.Entities.BaseItem> Items)> _torviaItems = new();
+    private readonly ConcurrentDictionary<string, (DateTime At, List<BaseItem> Items)> _torviaItems = new();
 
     /// <summary>Torvia's TorBox movies or series, read once and reused for 30 seconds (the adds list asks for many titles at once).</summary>
-    private List<MediaBrowser.Controller.Entities.BaseItem> TorviaItems(string type, string root)
+    private List<BaseItem> TorviaItems(string type, string root)
     {
         if (_torviaItems.TryGetValue(type, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromSeconds(30))
         {
@@ -302,13 +302,34 @@ public class SearchService
             {
                 result.StreamUrl = await _torbox.GetStreamLinkAsync(torrentId, p.Season, p.Episode ?? (p.Type == "tv" ? 1 : null), ct).ConfigureAwait(false);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (!ct.IsCancellationRequested)
             {
+                // Also a timeout: the add itself worked.
                 _log.LogWarning("Torvia Search: no stream link yet for {Id}: {Msg}", result.TorrentId, e.Message);
             }
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// This user's earlier entry for the same release. An entry whose download was since deleted on
+    /// TorBox itself is dropped, so the title can be added again.
+    /// </summary>
+    private async Task<AddRecord?> FindSameAsync(Guid userId, string hash, int? season, int? episode, CancellationToken ct)
+    {
+        var same = _store.FindSame(userId.ToString("N"), hash, season, episode);
+
+        // A fresh entry is a double tap; TorBox may not list the download yet.
+        if (same is null || DateTime.UtcNow - same.When < TimeSpan.FromMinutes(10)
+            || await _torbox.ExistsAsync(same.TorrentId, ct).ConfigureAwait(false) != false)
+        {
+            return same;
+        }
+
+        _log.LogInformation("Torvia Search: {Name} is no longer in TorBox, so it can be added again", same.Name);
+        _store.Remove(same.Id);
+        return null;
     }
 
     /// <summary>The answer for adding something this user already added: their earlier entry.</summary>
@@ -351,7 +372,7 @@ public class SearchService
 
             // Added this same release before (a double tap, or the app retrying a slow add)? Don't make
             // a second entry; answer with the first one.
-            if (_store.FindSame(userId.ToString("N"), hash, p.Season, p.Episode) is { } same)
+            if (await FindSameAsync(userId, hash, p.Season, p.Episode, ct).ConfigureAwait(false) is { } same)
             {
                 _log.LogInformation("Torvia Search: {User} added {Name} again, kept the earlier entry", userName, same.Name);
                 return Same(same, userId, isAdmin);
@@ -388,9 +409,10 @@ public class SearchService
                 id = await _torbox.CreateAsync(hash, name, ct).ConfigureAwait(false);
                 try
                 {
-                    await _torbox.SetTagsAsync(id, new[] { tag }, ct).ConfigureAwait(false);
+                    // From here on it is finished even if the app stops waiting, so it never stays behind untagged.
+                    await _torbox.SetTagsAsync(id, new[] { tag }, CancellationToken.None).ConfigureAwait(false);
                 }
-                catch (Exception e) when (e is not OperationCanceledException)
+                catch (Exception e)
                 {
                     // Without its tag it would sit in TorBox where nobody can find or remove it.
                     _log.LogWarning("Torvia Search: could not tag torrent {Id}, taking it out again: {Msg}", id, e.Message);
@@ -521,7 +543,7 @@ public class SearchService
                 return new AddResult { Message = $"You've reached today's limit of {cfg.DailyLimitPerUser} adds. Try again tomorrow.", RemainingToday = 0 };
             }
 
-            if (_store.FindSame(userId.ToString("N"), hash, null, null) is { } same)
+            if (await FindSameAsync(userId, hash, null, null, ct).ConfigureAwait(false) is { } same)
             {
                 _log.LogInformation("Torvia Search: {User} added their link {Name} again, kept the earlier entry", userName, same.Name);
                 return Same(same, userId, isAdmin);
@@ -555,9 +577,10 @@ public class SearchService
                 id = newId;
                 try
                 {
-                    await _torbox.SetTagsAsync(id, new[] { tag }, ct).ConfigureAwait(false);
+                    // From here on it is finished even if the app stops waiting, so it never stays behind untagged.
+                    await _torbox.SetTagsAsync(id, new[] { tag }, CancellationToken.None).ConfigureAwait(false);
                 }
-                catch (Exception e) when (e is not OperationCanceledException)
+                catch (Exception e)
                 {
                     _log.LogWarning("Torvia Search: could not tag torrent {Id}, taking it out again: {Msg}", id, e.Message);
                     try
@@ -574,7 +597,7 @@ public class SearchService
             }
 
             // Ready at once when TorBox has it cached (or had it already and finished it).
-            var state = cached ? null : await _torbox.ProgressAsync(id, ct).ConfigureAwait(false);
+            var state = cached ? null : await _torbox.ProgressAsync(id, CancellationToken.None).ConfigureAwait(false);
             var ready = cached || state?.Finished == true;
             result.TorrentId = id;
             result.Ok = true;
@@ -628,10 +651,6 @@ public class SearchService
     public int? DownloadPercent(long torrentId) => _downloading.TryGetValue(torrentId, out var p) ? p : null;
 
     /// <summary>
-    /// Checks a download once a minute (for up to three days) and syncs Torvia as soon as TorBox
-    /// has finished it. After a server restart the normal scheduled sync picks it up instead.
-    /// </summary>
-    /// <summary>
     /// After a server restart: watch again the user's own links that TorBox was still
     /// downloading (added in the last 7 days), so they still sync the moment they finish.
     /// </summary>
@@ -660,6 +679,10 @@ public class SearchService
         }
     }
 
+    /// <summary>
+    /// Checks a download once a minute (for up to seven days) and syncs Torvia as soon as TorBox
+    /// has finished it.
+    /// </summary>
     private void WatchDownload(long id, int percent)
     {
         if (!_downloading.TryAdd(id, percent))
@@ -753,7 +776,7 @@ public class SearchService
             {
                 await _torbox.DeleteAsync(rec.TorrentId, ct).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 deleteError = ex.Message;
             }

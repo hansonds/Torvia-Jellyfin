@@ -318,7 +318,7 @@ a restart. To update now: **Catalog → Torvia → pick the newest version → I
 | Name fixes | Fix titles that come out wrong, one per line: `Kaithi.2019 = Kaithi (2019)` | empty |
 
 The page also shows the **bandwidth saved** counter and the last sync result: movies, series,
-episodes, subtitles, tag folders, libraries scanned, titles fixed, and any file names that couldn't
+episodes, subtitles, tag folders, Jellyfin libraries, titles fixed, and any file names that couldn't
 be read.
 
 ### Search & Add tab

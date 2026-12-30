@@ -109,6 +109,13 @@ public sealed class StreamStats : IHostedService
 
             var t = new Tracker { Position = e.PlaybackPositionTicks ?? 0, Seen = DateTime.UtcNow, BytesPerSecond = BytesPerSecond(e) };
             _active[key] = t;
+
+            // Players that vanished without a "stopped" (nothing heard for a day).
+            foreach (var old in _active.Where(a => t.Seen - a.Value.Seen > TimeSpan.FromDays(1)).Select(a => a.Key).ToList())
+            {
+                _active.TryRemove(old, out _);
+            }
+
             lock (_lock)
             {
                 var s = Load();
@@ -257,7 +264,9 @@ public sealed class StreamStats : IHostedService
         try
         {
             Directory.CreateDirectory(Plugin.Instance!.LibraryRoot);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(_totals));
+            var tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(_totals));
+            File.Move(tmp, FilePath, true);
             _lastSave = DateTime.UtcNow;
         }
         catch (Exception ex)

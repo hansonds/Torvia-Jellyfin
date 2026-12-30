@@ -93,7 +93,6 @@ public class TorrentioClient
     /// <summary>Movie: /stream/movie/tt….json — TV: /stream/series/tt…:season:episode.json.</summary>
     private async Task<List<(ReleaseInfo Release, string? Flags)>> GetFromAsync(string baseUrl, string imdbId, int? season, int? episode, CancellationToken ct)
     {
-
         var url = season is null
             ? $"{baseUrl}/stream/movie/{imdbId}.json"
             : $"{baseUrl}/stream/series/{imdbId}:{season}:{episode ?? 1}.json";
@@ -201,7 +200,7 @@ public class TorrentioClient
 
     private const string Blocked =
         "Torrentio blocks many cloud / VPS servers. Run the server's traffic through a proxy (e.g. Cloudflare WARP) " +
-        "or enter a self-hosted Torrentio address on the Torvia Search tab.";
+        "or enter a self-hosted Torrentio address on the Search & Add tab.";
 
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
