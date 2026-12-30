@@ -24,7 +24,14 @@ class H(http.server.BaseHTTPRequestHandler):
         d=b if isinstance(b,bytes) else json.dumps(b).encode()
         try: s.send_response(code); s.send_header('Content-Type',ct); s.send_header('Content-Length',str(len(d))); s.end_headers(); s.wfile.write(d)
         except OSError: pass
-    def do_POST(s): s.go(s.rfile.read(int(s.headers.get('Content-Length') or 0)))
+    def do_POST(s):
+        if 'chunked' in (s.headers.get('Transfer-Encoding') or ''):
+            b=b''
+            while True:
+                n=int(s.rfile.readline().strip() or b'0',16); b+=s.rfile.read(n); s.rfile.readline()
+                if n==0: break
+        else: b=s.rfile.read(int(s.headers.get('Content-Length') or 0))
+        s.go(b)
     do_PUT=do_POST
     def do_GET(s): s.go(b'')
     def go(s,body):
@@ -62,7 +69,7 @@ class H(http.server.BaseHTTPRequestHandler):
             j=json.loads(body); TB['torrents'][:]=[t for t in TB['torrents'] if t['id']!=j['torrent_id']]; return s.out(200,{'success':True})
         s.out(404,{'success':False,'detail':'?'})
 class S(socketserver.ThreadingMixIn,http.server.HTTPServer): daemon_threads=True
-srv=S(('127.0.0.1',443),H); c=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain('/tmp/c.pem','/tmp/k.pem'); srv.socket=c.wrap_socket(srv.socket,server_side=True); threading.Thread(target=srv.serve_forever,daemon=True).start()
+srv=S(('127.0.0.1',443),H); c=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain('/tmp/c.pem','/tmp/k.pem'); srv.handle_error=lambda *a:None; srv.socket=c.wrap_socket(srv.socket,server_side=True); threading.Thread(target=srv.serve_forever,daemon=True).start()
 tok=None
 class NR(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*a): return None
@@ -97,7 +104,7 @@ def sync(w=170):
     print('sync did not finish'); return status()
 R='/tmp/jf/config/torvia'
 def strm(): return sorted(os.path.join(a,f)[len(R)+1:] for a,_,F in os.walk(R) for f in F if f.endswith('.strm'))
-def names(): return sorted(x['Name'] for x in req('GET',f'/Items?userId={uid}&recursive=true&includeItemTypes=Movie,Series')[1]['Items'])
+def names(): return sorted(re.sub(r' \(\d{4}\).*','',x['Path'].split('/')[-1]) for x in req('GET',f'/Items?userId={uid}&recursive=true&includeItemTypes=Movie,Series&fields=Path')[1]['Items'])
 s=sync(); print(g(s,'Message')); F=strm(); print(F)
 ok('sync works although one name is too long and one has odd digits',g(s,'Ok') and any('Leo (2023)' in f for f in F),g(s,'Message'))
 ok('DD5.1x264 is a movie',any(f.startswith('Tags/movies/Big Film (2019)') for f in F),[f for f in F if 'Big' in f])
@@ -109,7 +116,7 @@ else: # old version: carry on without the names that stop it
     TB['torrents'][:]=[t for t in TB['torrents'] if t['id'] not in (5,6)]; s=sync(); F=strm(); print(g(s,'Message'))
     for a in [('Mov','movies','/config/torvia/Tags/movies'),('Cin','movies','/config/torvia/Tags/cinema'),('Tv','tvshows','/config/torvia/Tags/tv-shows'),('Un','movies','/config/torvia/Movies')]: lib(*a)
 req('POST','/Library/Refresh'); time.sleep(40); s=sync(); n=names(); print(n); ok('all in Jellyfin',{'Leo','Only One','Usenet Film','No Tag Film','Paatal Lok'}<=set(n),n)
-I={x['Name']:x for x in req('GET',f'/Items?userId={uid}&recursive=true&includeItemTypes=Movie&fields=Path')[1]['Items']}
+I={re.sub(r' \(\d{4}\).*','',x['Path'].split('/')[-1]):x for x in req('GET',f'/Items?userId={uid}&recursive=true&includeItemTypes=Movie&fields=Path')[1]['Items']}
 leo=I['Leo']['Id']
 a,b=req('POST',f'/Items/{leo}/PlaybackInfo?userId={uid}',{},client='Jellyfin Web'); ms=b['MediaSources'][0]; ok('web gets the play link',a==200 and '/PhoenicxTorBox/Play/t/1/0' in ms['Path'] and ms['IsRemote'],ms)
 a,_=req('GET',ms['Path']); ok('play link goes to TorBox',a==302 and 'cdn.torbox.app' in req.h['Location'],a)
