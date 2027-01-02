@@ -16,17 +16,21 @@ and streams them <b>directly from TorBox to your Jellyfin apps</b>, with no load
 ## 🎬 Video tutorial
 
 <p align="center">
-  <a href="https://youtu.be/O8Gb0RAutgQ" title="Watch the Torvia tutorial on YouTube">
-    <img src="screenshots/tutorial-thumbnail.png" alt="Torvia video tutorial: TorBox direct in Jellyfin" width="720">
+  <a href="https://youtu.be/OIWzdBnt5YA" title="Watch the Torvia tutorial on YouTube">
+    <img src="https://img.youtube.com/vi/OIWzdBnt5YA/hqdefault.jpg" alt="Torvia video tutorial on YouTube" width="640">
   </a>
   <br>
-  <a href="https://youtu.be/O8Gb0RAutgQ"><b>▶ Watch the tutorial on YouTube</b></a> — install Torvia, set it up and use it, step by step.
+  <a href="https://youtu.be/OIWzdBnt5YA"><b>▶ Watch the tutorial on YouTube</b></a> — install Torvia, set it up and use it, step by step.
 </p>
 
 ---
 
 ## 🆕 What's new
 
+- **More reliable sync** (3.0.5): Torvia tells Jellyfin about new and deleted titles itself, also without
+  real-time monitoring; one odd file name no longer stops a sync; usenet and web titles stay when
+  TorBox can't list them for a moment; the last title of a tag disappears from Jellyfin too.
+- **Better picture choice** (3.0.4): pictures people voted for come before pictures without votes.
 - **Missing trailers, posters, backdrops and logos** are filled in from TMDB, in every movie and TV library (3.0).
 - **Indian movies and series can use the best rated picture** in any language instead of an English one (3.0.1).
 - **Live TV:** give chosen users up to 5 IPTV playlists in PHOENIXA (2.0.0.6).
@@ -83,6 +87,7 @@ even on a small server.
 - 📥 **Your whole TorBox account** — torrents, usenet and web downloads (each can be turned off).
 - 🔄 **Automatic sync** — at startup and on a schedule you choose (every 30 minutes up to once a
   day, or only manually). New downloads appear, deleted ones disappear. **Sync now** button too.
+  Torvia tells Jellyfin what changed, so it also works with *real-time monitoring* turned off.
 - 🏷️ **TorBox tags → separate libraries** — tag downloads on TorBox (e.g. `cinema`, `movies`,
   `tv-shows`) and each tag becomes its own folder, so it can be its own Jellyfin library.
   Upper / lower case doesn't matter.
@@ -149,7 +154,7 @@ even on a small server.
   it's added to your TorBox instantly, with the tag you choose (e.g. `movies`, `tv-shows`).
   Whole seasons or single episodes for series. CAM/TS releases marked ⚠️ and listed last (or hidden).
 - 🔄 **Straight into Jellyfin** — Torvia syncs right after the add, so the title appears in the
-  library within moments.
+  library a minute or two later.
 - 🌐 **Web page for your users** — `https://your-server/TorviaSearch/Web`, works in any browser:
   - signs in with the Jellyfin account (or reuses the Jellyfin sign-in already in that browser);
   - shows **who is signed in** (and admin), how many adds are left today, and a **Sign out** link
@@ -211,7 +216,7 @@ How to use it: [Fill in missing trailers and pictures](#6-fill-in-missing-traile
 - 🔒 **Your TorBox API key never leaves the server.** Apps only get short-lived TorBox links.
 - ✍️ **Signed play links** — nobody can guess a link to your files.
 - 🛡️ **Outage protection** — if TorBox is down or answers with an empty list, your library is
-  kept as it is. A big clean-up on TorBox is only applied when it's still the same 6 hours later.
+  kept as it is. If only the usenet or web list can't be read, those titles stay too. A big clean-up on TorBox is only applied when it's still the same 6 hours later.
 - 🚦 **Gentle on TorBox** — link requests are limited and reused for a short time, so even big
   library scans don't flood TorBox.
 - 🗂️ **Your other files are untouched** — local, OneDrive, NAS, WebDAV movies play exactly as
@@ -308,7 +313,7 @@ a restart. To update now: **Catalog → Torvia → pick the newest version → I
 | Sync now | Checks TorBox straight away. | - |
 | Copy refresh link | A private link that starts a sync when opened in any browser, without signing in. Handy as a phone bookmark. | - |
 | Play straight from TorBox | Apps stream from TorBox directly. | on |
-| Convert when an app can't play the file | If Jellyfin finds the app can't play a file's format, it converts it (through your server) instead of the app loading forever. Off = always send the file straight from TorBox. | on for new installs |
+| Convert when an app can't play the file | If Jellyfin finds the app can't play a file's format, it converts it (through your server) instead of the app loading forever. Off = always send the file straight from TorBox. | on |
 | Check playback | Button that tests each playback step with one title and says which one fails. | - |
 | Nearest TorBox server for each viewer | Each viewer gets the TorBox server closest to them. | on |
 | A folder for each TorBox tag | One library per tag. | on |
@@ -575,8 +580,8 @@ Jellyfin's development version (the coming Jellyfin 13), so changes that break i
 **Which picture does Torvia choose from TMDB?**
 For Indian movies and series, the best rated one in Malayalam, Tamil, Hindi, Telugu, Kannada, English or without text (when
 *best rated picture* is on). For all others: your library's language, English, without text, the title's own
-language, then the rest. Backdrops without text come first. "Best rated" counts the number of votes too, so one single 10
-doesn't beat a picture many people like. Pictures nobody voted for come after the liked ones.
+language, then the rest. Backdrops without text come first. "Best rated" counts the number of votes too, so a few
+likes don't beat a picture many people like. Pictures nobody voted for come after the liked ones.
 
 **Do the pictures fill up my disk?**
 No. They are kept where Jellyfin keeps its own pictures, a new one replaces the old one, and they are deleted
@@ -616,10 +621,14 @@ shows *Direct playing* (straight from TorBox) or *Transcoding* (converted on you
 - **Add every folder as a library.** With *A folder for each TorBox tag* on, each tag has its own
   folder under *Library folders*, and a title only shows once that folder is a Jellyfin library
   (type **Movies** for films, **Shows** for series). Never add the parent folder.
+- **Wait a minute.** Jellyfin looks at changes after its *library monitor delay* (60 seconds unless you
+  changed it), then loads the details.
 - **Is it finished on TorBox?** Only finished downloads are listed. Your own magnet links that
   TorBox has to download first appear when the download is done.
 - **Odd file name?** If the Library folders card says some names couldn't be read, add a line
   under **Name fixes**, e.g. `Kaithi.2019 = Kaithi (2019)`.
+- **Very long name?** A disk can't hold file names over 255 bytes (about 80 Malayalam or Tamil letters). Torvia
+  leaves out such a title and lists it as unread; a shorter name under **Name fixes** brings it in.
 - **Usenet or web downloads** only show when their boxes are ticked under *What to include*.
 
 ### Search & Add finds nothing or gives an error
@@ -627,6 +636,9 @@ shows *Direct playing* (straight from TorBox) or *Transcoding* (converted on you
 - **"Needs a TMDB key"**: add a free TMDB key on the Search & Add tab.
 - **No releases found**: only releases TorBox already has cached are listed. Try another title
   or season, or use **Add a link** with your own magnet link.
+- **"You already added this"**: it's in your list and still on TorBox. If it was deleted on torbox.app itself,
+  you can add it again (10 minutes or more after the first add).
+- **"Didn't answer in time"**: TorBox or TMDB is slow at the moment. Try again in a minute.
 - **Torrentio blocked**: some hosting providers are blocked by Torrentio. The error says so; set
   a different Torrentio address on the Search & Add tab.
 
